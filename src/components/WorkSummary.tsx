@@ -199,7 +199,7 @@ export function WorkSummary() {
         @media print {
           @page {
             size: A4 portrait;
-            margin: 8mm;
+            margin: 10mm;
           }
           body * {
             visibility: hidden;
@@ -220,22 +220,25 @@ export function WorkSummary() {
             padding: 0 !important;
             margin: 0 !important;
             background: transparent !important;
+            color: #000000 !important;
           }
-          table {
+          .print-summary-table {
             width: 100% !important;
             border-collapse: collapse !important;
-            font-size: 11px !important;
+            font-size: 14px !important;
           }
-          th, td {
+          .print-summary-table th, .print-summary-table td {
             border: 1px solid #000000 !important;
-            padding: 4px 6px !important;
+            padding: 6px 8px !important;
             vertical-align: top !important;
-            line-height: 1.3 !important;
+            line-height: 1.45 !important;
+            font-size: 14px !important;
           }
-          th {
+          .print-summary-table th {
             background-color: #f1f5f9 !important;
             text-align: center !important;
             font-weight: bold !important;
+            font-size: 15px !important;
           }
         }
       `}</style>
@@ -387,29 +390,29 @@ export function WorkSummary() {
       </div>
 
       {/* ตารางพิมพ์สรุปผลงาน */}
-      <div className="print-summary-area panel" style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
-        <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-          <h2 style={{ fontSize: '16px', fontWeight: 'bold', margin: 0 }}>
+      <div className="print-summary-area panel" style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', border: '1px solid #cbd5e1', color: '#000000' }}>
+        <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+          <h2 style={{ fontSize: '20px', fontWeight: 'bold', margin: 0 }}>
             สรุปผลการปฏิบัติงานนอกเวลาราชการ
           </h2>
-          <p style={{ fontSize: '13px', margin: '4px 0 0 0' }}>
+          <p style={{ fontSize: '16px', margin: '6px 0 0 0' }}>
             โรงพยาบาลส่งเสริมสุขภาพตำบลคอโค ประจำเดือน {currentDate.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}
           </p>
         </div>
 
-        <table>
+        <table className="print-summary-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
           <thead>
-            <tr>
-              <th style={{ width: '45px' }}>วันที่</th>
-              <th style={{ width: '220px' }}>ชื่อผู้ปฏิบัติงาน</th>
-              <th>ผลการปฏิบัติงาน</th>
+            <tr style={{ backgroundColor: '#f1f5f9' }}>
+              <th style={{ width: '55px', border: '1px solid #000', padding: '8px 6px', textAlign: 'center', fontSize: '15px' }}>วันที่</th>
+              <th style={{ width: '250px', border: '1px solid #000', padding: '8px 6px', textAlign: 'center', fontSize: '15px' }}>ชื่อผู้ปฏิบัติงาน</th>
+              <th style={{ border: '1px solid #000', padding: '8px 6px', textAlign: 'center', fontSize: '15px' }}>ผลการปฏิบัติงาน</th>
             </tr>
           </thead>
           <tbody>
             {printRows.map(row => (
               <tr key={row.dayNum}>
-                <td style={{ textAlign: 'center', fontWeight: 'bold' }}>{row.dayNum}</td>
-                <td>
+                <td style={{ border: '1px solid #000', padding: '6px 8px', textAlign: 'center', fontWeight: 'bold', verticalAlign: 'top' }}>{row.dayNum}</td>
+                <td style={{ border: '1px solid #000', padding: '6px 8px', verticalAlign: 'top', lineHeight: '1.45' }}>
                   {row.staffList.length > 0 ? (
                     row.staffList.map((s, idx) => (
                       <div key={idx} style={{ marginBottom: '2px' }}>
@@ -420,10 +423,10 @@ export function WorkSummary() {
                     <span style={{ color: '#94a3b8' }}>-</span>
                   )}
                 </td>
-                <td>
+                <td style={{ border: '1px solid #000', padding: '6px 8px', verticalAlign: 'top', lineHeight: '1.45' }}>
                   <div>จำนวนผู้รับบริการทั้งหมด .....<b>{row.summary.total_patients || '0'}</b>..... ราย</div>
-                  <div style={{ textIndent: '12px' }}>1. ผู้ป่วยเก็บเงินได้ .....<b>{row.summary.cash_collected || '0'}</b>..... ราย</div>
-                  <div style={{ textIndent: '12px' }}>2. ผู้ป่วย UC .....<b>{row.summary.uc_count || '0'}</b>..... ราย</div>
+                  <div style={{ textIndent: '16px' }}>1. ผู้ป่วยเก็บเงินได้ .....<b>{row.summary.cash_collected || '0'}</b>..... ราย</div>
+                  <div style={{ textIndent: '16px' }}>2. ผู้ป่วย UC .....<b>{row.summary.uc_count || '0'}</b>..... ราย</div>
                 </td>
               </tr>
             ))}
@@ -431,22 +434,22 @@ export function WorkSummary() {
         </table>
 
         {/* ยอดสรุปผู้ป่วยรวมในเดือนนั้นๆ ใต้ตาราง */}
-        <div style={{ marginTop: '16px', padding: '12px 16px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px', lineHeight: '1.6' }}>
-          <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>
+        <div style={{ marginTop: '18px', padding: '14px 18px', backgroundColor: '#f8fafc', border: '1px solid #000', borderRadius: '6px', fontSize: '14.5px', lineHeight: '1.65' }}>
+          <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>
             สรุปยอดรวมประจำเดือน {currentDate.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}:
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
             <div>• รวมผู้รับบริการทั้งหมด: <b>{monthlyTotals.patients.toLocaleString()}</b> ราย</div>
             <div>• รวมผู้ป่วยเก็บเงินได้: <b>{monthlyTotals.cash.toLocaleString()}</b> ราย</div>
             <div>• รวมผู้ป่วยสิทธิ UC / ประกันสุขภาพ: <b>{monthlyTotals.uc.toLocaleString()}</b> ราย</div>
           </div>
         </div>
 
-        {/* ส่วนลงลายมือชื่อผู้ลงนาม 1 ท่าน (ขยายความกว้างเพื่อไม่ให้ตกบรรทัด) */}
-        <div style={{ marginTop: '36px', display: 'flex', justifyContent: 'flex-end' }}>
-          <div style={{ textAlign: 'center', width: '300px', fontSize: '12px', lineHeight: '1.8' }}>
+        {/* ส่วนลงลายมือชื่อผู้ลงนาม 1 ท่าน */}
+        <div style={{ marginTop: '40px', display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ textAlign: 'center', width: '340px', fontSize: '14.5px', lineHeight: '1.85' }}>
             <div>ลงชื่อ .................................................... ผู้รายงาน</div>
-            <div style={{ marginTop: '4px' }}>
+            <div style={{ marginTop: '6px', fontWeight: 'bold' }}>
               ({selectedSigner ? `${selectedSigner.first_name} ${selectedSigner.last_name}` : '....................................................'})
             </div>
             <div>ตำแหน่ง {selectedSigner?.position || '....................................................'}</div>
