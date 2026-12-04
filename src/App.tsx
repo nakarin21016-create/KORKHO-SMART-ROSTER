@@ -1121,7 +1121,49 @@ function DocumentsPage({
   useEffect(() => {
     void loadRosterData()
   }, [year, month])
+// โหลดรายชื่อผู้ลงนามและค่าเริ่มต้นจาก Supabase
+  useEffect(() => {
+    void loadSignersFromDB()
+  }, [])
 
+  async function loadSignersFromDB() {
+    if (!supabase) return
+    const { data, error } = await supabase
+      .from('system_settings')
+      .select('signers_json, default_controller_id, default_checker_id, default_approver_id, default_payer_id')
+      .eq('id', 1)
+      .maybeSingle()
+
+    if (!error && data) {
+      if (Array.isArray(data.signers_json) && data.signers_json.length > 0) {
+        setSigners(data.signers_json)
+      }
+      if (data.default_controller_id !== null) setSelectedController(data.default_controller_id)
+      if (data.default_checker_id !== null) setSelectedChecker(data.default_checker_id)
+      if (data.default_approver_id !== null) setSelectedApprover(data.default_approver_id)
+      if (data.default_payer_id !== null) setSelectedPayer(data.default_payer_id)
+    }
+  }
+
+  async function syncSignersToDB(
+    updatedSigners: Signer[],
+    ctrlId = selectedController,
+    chkId = selectedChecker,
+    appId = selectedApprover,
+    payId = selectedPayer
+  ) {
+    if (!supabase) return
+    await supabase
+      .from('system_settings')
+      .upsert({
+        id: 1,
+        signers_json: updatedSigners,
+        default_controller_id: ctrlId,
+        default_checker_id: chkId,
+        default_approver_id: appId,
+        default_payer_id: payId,
+      })
+  }
   async function loadRosterData() {
     if (!supabase) return
     setLoading(true)
@@ -1247,8 +1289,13 @@ function DocumentsPage({
     const finalRole = signerForm.role === 'custom' ? signerForm.customRole.trim() : signerForm.role
     if (!finalRole) return
 
+    let nextSigners: Signer[] = []
     if (editingSigner) {
-      setSigners(prev => prev.map(item => item.id === editingSigner.id ? { ...item, name: signerForm.name.trim(), position: signerForm.position.trim(), role: finalRole } : item))
+      nextSigners = signers.map(item =>
+        item.id === editingSigner.id
+          ? { ...item, name: signerForm.name.trim(), position: signerForm.position.trim(), role: finalRole }
+          : item
+      )
     } else {
       const newSigner: Signer = {
         id: Date.now().toString(),
@@ -1256,14 +1303,20 @@ function DocumentsPage({
         position: signerForm.position.trim(),
         role: finalRole,
       }
-      setSigners(prev => [...prev, newSigner])
+      nextSigners = [...signers, newSigner]
     }
+
+    setSigners(nextSigners)
+    void syncSignersToDB(nextSigners)
     setSignerModalOpen(false)
   }
 
   function deleteSigner(id: string) {
-    setSigners(prev => prev.filter(s => s.id !== id))
+    const nextSigners = signers.filter(s => s.id !== id)
+    setSigners(nextSigners)
+    void syncSignersToDB(nextSigners)
   }
+
 
   function handleSaveBill() {
     setSaving(true)
@@ -1401,8 +1454,15 @@ function DocumentsPage({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '20px' }}>
           <label style={{ fontSize: '13px', fontWeight: 500, color: '#334155' }}>
-            1. ผู้ลงนาม (ผู้ควบคุม):
-            <select value={selectedController} onChange={e => setSelectedController(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
+1. ผู้ลงนาม (ผู้ควบคุม):
+            <select
+              value={selectedController}
+              onChange={e => {
+                setSelectedController(e.target.value)
+                void syncSignersToDB(signers, e.target.value, selectedChecker, selectedApprover, selectedPayer)
+              }}
+              style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}
+            >
               <option value="">-- ไม่ระบุ (เว้นว่าง/ไม่แสดงชื่อ) --</option>
               {signers.map(s => (
                 <option key={s.id} value={s.id}>{s.name} ({s.position})</option>
@@ -1411,8 +1471,15 @@ function DocumentsPage({
           </label>
 
           <label style={{ fontSize: '13px', fontWeight: 500, color: '#334155' }}>
-            2. ผู้ลงนาม (ตรวจถูกต้อง):
-            <select value={selectedChecker} onChange={e => setSelectedChecker(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
+2. ผู้ลงนาม (ตรวจถูกต้อง):
+            <select
+              value={selectedChecker}
+              onChange={e => {
+                setSelectedChecker(e.target.value)
+                void syncSignersToDB(signers, selectedController, e.target.value, selectedApprover, selectedPayer)
+              }}
+              style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}
+            >
               <option value="">-- ไม่ระบุ (เว้นว่าง/ไม่แสดงชื่อ) --</option>
               {signers.map(s => (
                 <option key={s.id} value={s.id}>{s.name} ({s.position})</option>
@@ -1421,8 +1488,15 @@ function DocumentsPage({
           </label>
 
           <label style={{ fontSize: '13px', fontWeight: 500, color: '#334155' }}>
-            3. ผู้ลงนาม (ผู้อนุมัติให้จ่ายได้):
-            <select value={selectedApprover} onChange={e => setSelectedApprover(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
+3. ผู้ลงนาม (ผู้อนุมัติให้จ่ายได้):
+            <select
+              value={selectedApprover}
+              onChange={e => {
+                setSelectedApprover(e.target.value)
+                void syncSignersToDB(signers, selectedController, selectedChecker, e.target.value, selectedPayer)
+              }}
+              style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}
+            >
               <option value="">-- ไม่ระบุ (เว้นว่าง/ไม่แสดงชื่อ) --</option>
               {signers.map(s => (
                 <option key={s.id} value={s.id}>{s.name} ({s.position})</option>
@@ -1431,8 +1505,15 @@ function DocumentsPage({
           </label>
 
           <label style={{ fontSize: '13px', fontWeight: 500, color: '#334155' }}>
-            4. ผู้ลงนาม (ผู้จ่ายเงิน):
-            <select value={selectedPayer} onChange={e => setSelectedPayer(e.target.value)} style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}>
+4. ผู้ลงนาม (ผู้จ่ายเงิน):
+            <select
+              value={selectedPayer}
+              onChange={e => {
+                setSelectedPayer(e.target.value)
+                void syncSignersToDB(signers, selectedController, selectedChecker, selectedApprover, e.target.value)
+              }}
+              style={{ width: '100%', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', marginTop: '4px' }}
+            >
               <option value="">-- ไม่ระบุ (เว้นว่าง/ไม่แสดงชื่อ) --</option>
               {signers.map(s => (
                 <option key={s.id} value={s.id}>{s.name} ({s.position})</option>
