@@ -1504,7 +1504,7 @@ function DocumentsPage({
                   <th style={{ border: '1px solid #000', padding: '2px', textAlign: 'center' }} colSpan={daysInMonthList.length}>วันที่ปฏิบัติงานนอกเวลาราชการ</th>
                   <th style={{ border: '1px solid #000', padding: '2px', width: '36px', textAlign: 'center' }} rowSpan={2}>รวมวัน</th>
                   <th style={{ border: '1px solid #000', padding: '2px', width: '58px', textAlign: 'center' }} rowSpan={2}>จำนวนเงิน</th>
-                  <th style={{ border: '1px solid #000', padding: '2px', width: '58px', textAlign: 'center' }} colSpan={2}>วันเดือนปี ที่รับเงิน</th>
+                  <th style={{ border: '1px solid #000', padding: '2px', width: '65px', textAlign: 'center' }} rowSpan={2}>วันเดือนปี<br/>ที่รับเงิน</th>
                   <th style={{ border: '1px solid #000', padding: '2px', width: '65px', textAlign: 'center' }} rowSpan={2}>ลายมือชื่อ<br/>ผู้รับเงิน</th>
                 </tr>
                 <tr style={{ backgroundColor: '#f8fafc', height: '16px' }}>
@@ -1525,14 +1525,12 @@ function DocumentsPage({
                       {d.day}
                     </th>
                   ))}
-                  <th style={{ border: '1px solid #000', padding: '1px', width: '29px', textAlign: 'center', fontSize: '9px' }}>ที่รับเงิน</th>
-                  <th style={{ border: '1px solid #000', padding: '1px', width: '29px', textAlign: 'center', fontSize: '9px' }}>ผู้จ่ายเงิน</th>
                 </tr>
               </thead>
               <tbody>
                 {reportRows.length === 0 ? (
                   <tr>
-                    <td colSpan={daysInMonthList.length + 9} style={{ border: '1px solid #000', padding: '16px', textAlign: 'center', color: '#64748b' }}>
+                    <td colSpan={daysInMonthList.length + 8} style={{ border: '1px solid #000', padding: '16px', textAlign: 'center', color: '#64748b' }}>
                       ไม่พบข้อมูลการจัดเวรในเดือนนี้
                     </td>
                   </tr>
@@ -1573,7 +1571,6 @@ function DocumentsPage({
                         <>
                           <td style={{ border: '1px solid #000' }} rowSpan={2}></td>
                           <td style={{ border: '1px solid #000' }} rowSpan={2}></td>
-                          <td style={{ border: '1px solid #000' }} rowSpan={2}></td>
                         </>
                       ) : null}
                     </tr>
@@ -1591,7 +1588,7 @@ function DocumentsPage({
                   <td style={{ border: '1px solid #000', textAlign: 'right', paddingRight: '3px' }}>
                     {grandTotalAmount.toLocaleString('th-TH')}
                   </td>
-                  <td style={{ border: '1px solid #000' }} colSpan={3}></td>
+                  <td style={{ border: '1px solid #000' }} colSpan={2}></td>
                 </tr>
               </tfoot>
             </table>
