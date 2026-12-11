@@ -2717,6 +2717,7 @@ function RosterCalendarPage({
                           textColor = '#b91c1c'
                         } else if (isAfternoon) {
                           symbol = 'บ'
+                          cellBg = '#fef08a'
                           textColor = '#854d0e'
                         }
 
