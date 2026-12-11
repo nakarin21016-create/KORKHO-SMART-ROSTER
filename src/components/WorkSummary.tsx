@@ -390,7 +390,7 @@ export function WorkSummary() {
       </div>
 
       {/* ตารางพิมพ์สรุปผลงาน */}
-      <div className="print-summary-area panel" style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', border: '1px solid #cbd5e1', color: '#000000' }}>
+      <div className="print-summary-area panel" style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', border: '1px solid #f9fafc', color: '#000000' }}>
         <div style={{ textAlign: 'center', marginBottom: '18px' }}>
           <h2 style={{ fontSize: '20px', fontWeight: 'bold', margin: 0 }}>
             สรุปผลการปฏิบัติงานนอกเวลาราชการ
