@@ -2707,7 +2707,7 @@ function RosterCalendarPage({
                         let symbol = ''
                         let textColor = '#000000'
 
-                        let cellBg = d.isOfficialHoliday ? '#e0f2fe' : d.isCustomHoliday ? '#fef3c7' : d.isSunday ? '#e0f2fe' : d.isSaturday ? '#e0f2fe' : 'transparent'
+                        let cellBg = d.isOfficialHoliday ? '#e0f2fe' : d.isCustomHoliday ? '#e0f2fe' : d.isSunday ? '#e0f2fe' : d.isSaturday ? '#e0f2fe' : 'transparent'
 
                         if (isMorning && isAfternoon) {
                           symbol = 'ช/บ'
