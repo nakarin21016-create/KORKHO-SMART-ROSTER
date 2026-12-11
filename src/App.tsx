@@ -2659,9 +2659,9 @@ function RosterCalendarPage({
                       {d.day}
                     </th>
                   ))}
-                  <th style={{ border: '1px solid #000', padding: '6px 4px', minWidth: '90px', textAlign: 'center' }} rowSpan={2}>ลายมือชื่อ</th>
+                  <th style={{ border: '1px solid #000', padding: '6px 4px', minWidth: '90px', textAlign: 'center',backgroundColor: '#dff47b' }} rowSpan={2}>ลายมือชื่อ</th>
                 </tr>
-                <tr style={{ backgroundColor: '#eafb8c' }}>
+                <tr style={{ backgroundColor: '#fbfcf8' }}>
                   {daysInMonthList.map(d => (
                     <th 
                       key={`h-wday-${d.day}`}
