@@ -2458,7 +2458,7 @@ function RosterCalendarPage({
                               border: '1px solid #cbd5e1',
                               padding: '6px',
                               verticalAlign: 'top',
-                              backgroundColor: cell.isOfficialHoliday ? '#e0f2fe' : cell.isCustomHoliday ? '#fef3c7' : cell.isSunday ? '#fff5f5' : cell.isSaturday ? '#f0f9ff' : '#ffffff',
+                              backgroundColor: cell.isOfficialHoliday ? '#e0f2fe' : cell.isCustomHoliday ? '#e0f2fe' : cell.isSunday ? '#e0f2fe' : cell.isSaturday ? '#e0f2fe' : '#ffffff',
                               minHeight: '140px'
                             }}
                           >
@@ -2653,7 +2653,7 @@ function RosterCalendarPage({
                         padding: '3px 2px', 
                         textAlign: 'center', 
                         width: '26px',
-                        backgroundColor: d.isOfficialHoliday ? '#bae6fd' : d.isCustomHoliday ? '#fde68a' : d.isSunday ? '#bae6fd' : d.isSaturday ? '#bae6fd' : '#f1f5f9'
+                        backgroundColor: d.isOfficialHoliday ? '#bae6fd' : d.isCustomHoliday ? '#bae6fd' : d.isSunday ? '#bae6fd' : d.isSaturday ? '#bae6fd' : '#f1f5f9'
                       }}
                     >
                       {d.day}
