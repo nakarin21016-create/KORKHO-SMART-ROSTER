@@ -2671,7 +2671,7 @@ function RosterCalendarPage({
                         textAlign: 'center', 
                         fontSize: '11px',
                         color: (d.isSunday || d.isOfficialHoliday) ? '#0284c7' : d.isCustomHoliday ? '#b45309' : d.isSaturday ? '#0284c7' : '#000000',
-                        backgroundColor: d.isOfficialHoliday ? '#e0f2fe' : d.isCustomHoliday ? '#fef3c7' : d.isSunday ? '#e0f2fe' : d.isSaturday ? '#e0f2fe' : '#ffffff'
+                        backgroundColor: d.isOfficialHoliday ? '#e0f2fe' : d.isCustomHoliday ? '#e0f2fe' : d.isSunday ? '#e0f2fe' : d.isSaturday ? '#e0f2fe' : '#ffffff'
                       }}
                     >
                       {d.dayOfWeekName}
