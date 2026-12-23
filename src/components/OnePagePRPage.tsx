@@ -208,9 +208,42 @@ export function OnePagePRPage() {
       .select('*')
       .order('updated_at', { ascending: false })
     if (!error && data) {
-      setSavedList(data as SavedPRRecord[])
+      const records = data as SavedPRRecord[]
+      setSavedList(records)
+
+      // ดึงโลโก้และรูปผู้บังคับบัญชาจากใบล่าสุดใน Supabase มาใส่ให้อัตโนมัติ (กรณีเครื่องนี้ยังไม่มีรูป)
+      const latest = records.find(r => r.logo_url || r.exec1_photo || r.exec2_photo)
+      if (latest) {
+        setLogoUrl(prev => prev || latest.logo_url || '')
+        setExec1Name(prev => prev || latest.exec1_name || '')
+        setExec1Title(prev => prev || latest.exec1_title || '')
+        setExec1Photo(prev => prev || latest.exec1_photo || '')
+        setExec2Name(prev => prev || latest.exec2_name || '')
+        setExec2Title(prev => prev || latest.exec2_title || '')
+        setExec2Photo(prev => prev || latest.exec2_photo || '')
+      }
     }
     setLoadingList(false)
+  }
+
+  function handleLoadExecFromHistory(item: SavedPRRecord) {
+    if (item.logo_url) setLogoUrl(item.logo_url)
+    if (item.exec1_name) setExec1Name(item.exec1_name)
+    if (item.exec1_title) setExec1Title(item.exec1_title)
+    if (item.exec1_photo) setExec1Photo(item.exec1_photo)
+    if (item.exec2_name) setExec2Name(item.exec2_name)
+    if (item.exec2_title) setExec2Title(item.exec2_title)
+    if (item.exec2_photo) setExec2Photo(item.exec2_photo)
+    cacheExecDefaults({
+      logoUrl: item.logo_url || logoUrl,
+      exec1Name: item.exec1_name || exec1Name,
+      exec1Title: item.exec1_title || exec1Title,
+      exec1Photo: item.exec1_photo || exec1Photo,
+      exec2Name: item.exec2_name || exec2Name,
+      exec2Title: item.exec2_title || exec2Title,
+      exec2Photo: item.exec2_photo || exec2Photo,
+    })
+    notify(`ดึงโลโก้และรูปผู้บังคับบัญชาจาก "${item.title}" แล้ว`)
   }
 
   function notify(msg: string) {
@@ -775,6 +808,25 @@ export function OnePagePRPage() {
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <UserCog size={17} color={theme.accent} /> โลโก้และผู้บังคับบัญชา (เปลี่ยนได้)
             </h2>
+
+            {savedList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleLoadExecFromHistory(savedList[0])}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: `1px solid ${theme.accent}`,
+                  backgroundColor: theme.softBg,
+                  color: theme.accent,
+                  fontSize: '12.5px',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                }}
+              >
+                ดึงโลโก้และรูปผู้บังคับบัญชาจากใบล่าสุด
+              </button>
+            )}
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
               <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: '#e2e8f0', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
