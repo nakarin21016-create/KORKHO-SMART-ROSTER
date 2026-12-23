@@ -1,8 +1,9 @@
-import { useState, useEffect, type ChangeEvent } from 'react'
+import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
-  FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid
+  FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download
 } from 'lucide-react'
+import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
 
 interface ThemePreset {
@@ -125,6 +126,9 @@ export function OnePagePRPage() {
   const [showHistory, setShowHistory] = useState(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const [downloadingImg, setDownloadingImg] = useState(false)
+
   const [badgeText, setBadgeText] = useState('ประชาสัมพันธ์')
   const [title, setTitle] = useState('KICK OFF กำจัดลูกน้ำยุงลาย')
   const [subtitle, setSubtitle] = useState('ลดป่วยตาย จากโรคไข้เลือดออก')
@@ -212,6 +216,28 @@ export function OnePagePRPage() {
   function notify(msg: string) {
     setStatusMsg(msg)
     setTimeout(() => setStatusMsg(null), 3000)
+  }
+
+  async function handleDownloadImage() {
+    if (!canvasRef.current) return
+    setDownloadingImg(true)
+    try {
+      const canvas = await html2canvas(canvasRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      })
+      const dataUrl = canvas.toDataURL('image/png')
+      const link = document.createElement('a')
+      const safeTitle = (title.trim() || 'one-page-pr').replace(/[/\\?%*:|"<>]/g, '-')
+      link.download = `${safeTitle}.png`
+      link.href = dataUrl
+      link.click()
+      notify('ดาวน์โหลดไฟล์รูปภาพ PNG เรียบร้อยแล้ว')
+    } catch {
+      alert('ไม่สามารถสร้างไฟล์รูปภาพได้ กรุณาลองใหม่อีกครั้ง')
+    }
+    setDownloadingImg(false)
   }
 
   async function handleSingleImageUpload(
@@ -488,6 +514,15 @@ export function OnePagePRPage() {
             style={{ display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: '#059669', color: '#ffffff', border: 'none' }}
           >
             <Save size={17} /> {saving ? 'กำลังบันทึก...' : editingId ? 'บันทึกการแก้ไข' : 'บันทึก'}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadImage}
+            disabled={downloadingImg}
+            className="btn"
+            style={{ display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: '#7c3aed', color: '#ffffff', border: 'none' }}
+          >
+            <Download size={17} /> {downloadingImg ? 'กำลังสร้างรูป...' : 'โหลดรูปภาพ'}
           </button>
           <button
             type="button"
@@ -821,6 +856,7 @@ export function OnePagePRPage() {
 
         {/* ขวา: พรีวิว A4 วันเพจ */}
         <div
+          ref={canvasRef}
           className="pr-print-canvas"
           style={{
             backgroundColor: '#ffffff',
