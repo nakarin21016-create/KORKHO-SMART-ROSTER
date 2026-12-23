@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
-  FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download
+  FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download, Layers
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -71,6 +71,16 @@ interface UploadedImage {
   name: string
 }
 
+interface BgLayer {
+  id: string
+  url: string
+  name: string
+  x: number       // % แนวนอน (0 - 100)
+  y: number       // % แนวตั้ง (0 - 100)
+  scale: number   // % ขนาด (20 - 220)
+  opacity: number // ความโปร่งใส (0.05 - 1)
+}
+
 interface SavedPRRecord {
   id: string
   title: string
@@ -83,6 +93,7 @@ interface SavedPRRecord {
   theme_id: string
   layout_style: 'hexagon' | 'rounded'
   images: UploadedImage[]
+  bg_layers?: BgLayer[]
   logo_url: string
   exec1_name: string
   exec1_title: string
@@ -143,6 +154,7 @@ export function OnePagePRPage() {
   const [selectedThemeId, setSelectedThemeId] = useState('korkho')
   const [layoutStyle, setLayoutStyle] = useState<'hexagon' | 'rounded'>('hexagon')
   const [images, setImages] = useState<UploadedImage[]>([])
+  const [bgLayers, setBgLayers] = useState<BgLayer[]>([])
 
   const [logoUrl, setLogoUrl] = useState('')
   const [exec1Name, setExec1Name] = useState('นายจรูญ ดวงพร')
@@ -311,6 +323,35 @@ export function OnePagePRPage() {
     e.target.value = ''
   }
 
+  async function handleBgUpload(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || [])
+    if (files.length === 0) return
+    const nextLayers: BgLayer[] = []
+    for (const file of files) {
+      try {
+        const dataUrl = await compressImageToDataUrl(file, 1000, 0.78)
+        nextLayers.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+          url: dataUrl,
+          name: file.name,
+          x: 50,
+          y: 50,
+          scale: 100,
+          opacity: 0.25,
+        })
+      } catch {
+        // skip invalid file
+      }
+    }
+    setBgLayers(prev => [...prev, ...nextLayers])
+    notify(`เพิ่มภาพพื้นหลังแล้ว ${nextLayers.length} ไฟล์`)
+    e.target.value = ''
+  }
+
+  function updateBgLayer(id: string, patch: Partial<BgLayer>) {
+    setBgLayers(prev => prev.map(l => (l.id === id ? { ...l, ...patch } : l)))
+  }
+
   function handleNewPR() {
     setEditingId(null)
     setTitle('')
@@ -318,6 +359,7 @@ export function OnePagePRPage() {
     setEventDate('')
     setDetails('')
     setImages([])
+    setBgLayers([])
     notify('เริ่มสร้างใบประชาสัมพันธ์ใหม่ (คงข้อมูลผู้บังคับบัญชาเดิมไว้)')
   }
 
@@ -333,6 +375,7 @@ export function OnePagePRPage() {
     setSelectedThemeId(item.theme_id || 'korkho')
     setLayoutStyle(item.layout_style === 'rounded' ? 'rounded' : 'hexagon')
     setImages(Array.isArray(item.images) ? item.images : [])
+    setBgLayers(Array.isArray(item.bg_layers) ? item.bg_layers : [])
     if (item.logo_url) setLogoUrl(item.logo_url)
     if (item.exec1_name) setExec1Name(item.exec1_name)
     if (item.exec1_title) setExec1Title(item.exec1_title)
@@ -366,6 +409,7 @@ export function OnePagePRPage() {
       theme_id: selectedThemeId,
       layout_style: layoutStyle,
       images,
+      bg_layers: bgLayers,
       logo_url: logoUrl,
       exec1_name: exec1Name,
       exec1_title: exec1Title,
@@ -520,7 +564,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ปรับเปลี่ยนรูปและชื่อผู้บังคับบัญชาได้ จัดรูปภาพอัตโนมัติ พร้อมบันทึกกลับมาแก้ไขได้</p>
+          <p className="text-gray-600">ปรับเปลี่ยนรูปและชื่อผู้บังคับบัญชาได้ จัดรูปภาพอัตโนมัติ แนบภาพพื้นหลังได้หลายไฟล์ พร้อมบันทึกกลับมาแก้ไขได้</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -904,6 +948,77 @@ export function OnePagePRPage() {
               />
             </div>
           </div>
+
+          {/* กล่องควบคุมภาพพื้นหลัง (หลายไฟล์) */}
+          <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Layers size={17} color={theme.accent} /> ภาพพื้นหลัง (แนบได้หลายไฟล์)
+            </h2>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '10px',
+                borderRadius: '10px',
+                border: `2px dashed ${theme.accent}`,
+                backgroundColor: theme.softBg,
+                color: theme.accent,
+                fontWeight: 'bold',
+                fontSize: '13px',
+                cursor: 'pointer',
+              }}
+            >
+              <ImagePlus size={18} /> เพิ่มภาพพื้นหลัง (เลือกได้หลายรูป)
+              <input type="file" accept="image/*" multiple onChange={handleBgUpload} style={{ display: 'none' }} />
+            </label>
+
+            {bgLayers.map((layer, idx) => (
+              <div
+                key={layer.id}
+                style={{
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  padding: '10px',
+                  backgroundColor: '#f8fafc',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                  fontSize: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '220px' }}>
+                    พื้นหลัง #{idx + 1}: {layer.name}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setBgLayers(prev => prev.filter(l => l.id !== layer.id))}
+                    style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '3px 7px', cursor: 'pointer' }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+                <label>
+                  แนวนอน (X): {layer.x}%
+                  <input type="range" min={0} max={100} value={layer.x} onChange={e => updateBgLayer(layer.id, { x: Number(e.target.value) })} style={{ width: '100%' }} />
+                </label>
+                <label>
+                  แนวตั้ง (Y): {layer.y}%
+                  <input type="range" min={0} max={100} value={layer.y} onChange={e => updateBgLayer(layer.id, { y: Number(e.target.value) })} style={{ width: '100%' }} />
+                </label>
+                <label>
+                  ขนาด: {layer.scale}%
+                  <input type="range" min={20} max={220} value={layer.scale} onChange={e => updateBgLayer(layer.id, { scale: Number(e.target.value) })} style={{ width: '100%' }} />
+                </label>
+                <label>
+                  ความชัด (Opacity): {Math.round(layer.opacity * 100)}%
+                  <input type="range" min={5} max={100} value={Math.round(layer.opacity * 100)} onChange={e => updateBgLayer(layer.id, { opacity: Number(e.target.value) / 100 })} style={{ width: '100%' }} />
+                </label>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* ขวา: พรีวิว A4 วันเพจ */}
@@ -922,90 +1037,112 @@ export function OnePagePRPage() {
             position: 'relative',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'stretch', background: theme.headerBg, color: '#fff', padding: '14px 20px', gap: '12px' }}>
-            <div style={{ width: '88px', height: '88px', borderRadius: '50%', backgroundColor: '#ffffff', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.2)' }}>
-              {logoUrl ? (
-                <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '50%' }} />
-              ) : (
-                <div style={{ fontSize: '10px', textAlign: 'center', color: '#0369a1', fontWeight: 'bold', lineHeight: 1.2 }}>
-                  กระทรวง
-                  <br />
-                  สาธารณสุข
+          {/* Layer ภาพพื้นหลัง */}
+          {bgLayers.map(layer => (
+            <img
+              key={layer.id}
+              src={layer.url}
+              alt=""
+              style={{
+                position: 'absolute',
+                left: `${layer.x}%`,
+                top: `${layer.y}%`,
+                width: `${layer.scale}%`,
+                transform: 'translate(-50%, -50%)',
+                opacity: layer.opacity,
+                pointerEvents: 'none',
+                zIndex: 0,
+              }}
+            />
+          ))}
+
+          {/* เนื้อหาหลักอยู่ด้านบนภาพพื้นหลัง */}
+          <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', flex: 1 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'stretch', background: theme.headerBg, color: '#fff', padding: '14px 20px', gap: '12px' }}>
+              <div style={{ width: '88px', height: '88px', borderRadius: '50%', backgroundColor: '#ffffff', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.2)' }}>
+                {logoUrl ? (
+                  <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '50%' }} />
+                ) : (
+                  <div style={{ fontSize: '10px', textAlign: 'center', color: '#0369a1', fontWeight: 'bold', lineHeight: 1.2 }}>
+                    กระทรวง
+                    <br />
+                    สาธารณสุข
+                  </div>
+                )}
+              </div>
+
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'center' }}>
+                <div style={{ fontSize: '21px', fontWeight: '800', textShadow: '0 2px 4px rgba(0,0,0,0.25)' }}>
+                  สำนักงานสาธารณสุขอำเภอเมืองสุรินทร์
+                </div>
+                <div style={{ fontSize: '14px', fontWeight: '600', opacity: 0.95 }}>
+                  (Muang Surin district public health office)
+                </div>
+                <div style={{ marginTop: '6px' }}>
+                  <span style={{ backgroundColor: 'rgba(15,23,42,0.55)', padding: '3px 18px', borderRadius: '999px', fontSize: '16px', fontWeight: '800', letterSpacing: '1px' }}>
+                    {badgeText}
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ width: '132px', backgroundColor: '#ffffff', color: '#0f172a', borderRadius: '12px', padding: '6px', textAlign: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.18)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: '66px', height: '74px', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#e2e8f0', marginBottom: '4px' }}>
+                  {exec1Photo ? <img src={exec1Photo} alt="exec1" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : null}
+                </div>
+                <div style={{ fontSize: '10.5px', fontWeight: '800', lineHeight: 1.2 }}>{exec1Name}</div>
+                <div style={{ fontSize: '9px', color: '#334155', lineHeight: 1.2 }}>{exec1Title}</div>
+              </div>
+            </div>
+
+            <div style={{ backgroundColor: 'rgba(248,250,252,0.85)', padding: '8px 20px', display: 'flex', justifyContent: 'center' }}>
+              <div style={{ background: theme.ribbonBg, color: '#ffffff', padding: '6px 34px', borderRadius: '999px', fontSize: '20px', fontWeight: '800', boxShadow: '0 4px 10px rgba(0,0,0,0.15)', letterSpacing: '0.5px' }}>
+                โรงพยาบาลส่งเสริมสุขภาพตำบลคอโค
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '6px 20px 10px 20px' }}>
+              <div style={{ flex: 1, background: theme.bannerBg, color: '#ffffff', padding: '18px 24px', borderRadius: '14px', boxShadow: '0 6px 14px rgba(15,23,42,0.2)' }}>
+                <div style={{ fontSize: '26px', fontWeight: '900', color: '#fb923c', textShadow: '0 2px 4px rgba(0,0,0,0.4)', lineHeight: 1.2 }}>
+                  {title || 'หัวข้อกิจกรรมประชาสัมพันธ์'}
+                </div>
+                {subtitle && (
+                  <div style={{ fontSize: '18px', fontWeight: '700', color: '#fde047', marginTop: '4px' }}>
+                    {subtitle}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ width: '132px', backgroundColor: '#ffffff', color: '#0f172a', border: `2px solid ${theme.softBg}`, borderRadius: '12px', padding: '6px', textAlign: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.08)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <div style={{ width: '66px', height: '74px', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#e2e8f0', marginBottom: '4px' }}>
+                  {exec2Photo ? <img src={exec2Photo} alt="exec2" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : null}
+                </div>
+                <div style={{ fontSize: '10.5px', fontWeight: '800', lineHeight: 1.2 }}>{exec2Name}</div>
+                <div style={{ fontSize: '9px', color: '#334155', lineHeight: 1.2, whiteSpace: 'pre-line' }}>{exec2Title}</div>
+              </div>
+            </div>
+
+            <div style={{ padding: '6px 24px', flex: 1 }}>
+              {renderGallery()}
+            </div>
+
+            <div style={{ padding: '12px 24px 8px 24px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ backgroundColor: 'rgba(241,245,249,0.92)', borderLeft: `6px solid ${theme.accent}`, borderRadius: '0 14px 14px 0', padding: '14px 18px', fontSize: '13.5px', lineHeight: 1.65, color: '#0f172a' }}>
+                {eventDate && <div style={{ fontWeight: '800', fontSize: '14.5px', marginBottom: '4px', color: theme.accent }}>{eventDate}</div>}
+                <div style={{ whiteSpace: 'pre-wrap' }}>{details}</div>
+              </div>
+
+              {motto && (
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <span style={{ backgroundColor: theme.mottoBg, color: theme.mottoText, padding: '4px 26px', borderRadius: '999px', fontSize: '15px', fontWeight: '800', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>
+                    {motto}
+                  </span>
                 </div>
               )}
             </div>
 
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'center' }}>
-              <div style={{ fontSize: '21px', fontWeight: '800', textShadow: '0 2px 4px rgba(0,0,0,0.25)' }}>
-                สำนักงานสาธารณสุขอำเภอเมืองสุรินทร์
-              </div>
-              <div style={{ fontSize: '14px', fontWeight: '600', opacity: 0.95 }}>
-                (Muang Surin district public health office)
-              </div>
-              <div style={{ marginTop: '6px' }}>
-                <span style={{ backgroundColor: 'rgba(15,23,42,0.55)', padding: '3px 18px', borderRadius: '999px', fontSize: '16px', fontWeight: '800', letterSpacing: '1px' }}>
-                  {badgeText}
-                </span>
-              </div>
+            <div style={{ backgroundColor: 'rgba(248,250,252,0.95)', borderTop: `3px solid ${theme.accent}`, padding: '10px 16px', textAlign: 'center', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>
+              {footerNote}
             </div>
-
-            <div style={{ width: '132px', backgroundColor: '#ffffff', color: '#0f172a', borderRadius: '12px', padding: '6px', textAlign: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.18)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-              <div style={{ width: '66px', height: '74px', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#e2e8f0', marginBottom: '4px' }}>
-                {exec1Photo ? <img src={exec1Photo} alt="exec1" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : null}
-              </div>
-              <div style={{ fontSize: '10.5px', fontWeight: '800', lineHeight: 1.2 }}>{exec1Name}</div>
-              <div style={{ fontSize: '9px', color: '#334155', lineHeight: 1.2 }}>{exec1Title}</div>
-            </div>
-          </div>
-
-          <div style={{ backgroundColor: '#f8fafc', padding: '8px 20px', display: 'flex', justifyContent: 'center' }}>
-            <div style={{ background: theme.ribbonBg, color: '#ffffff', padding: '6px 34px', borderRadius: '999px', fontSize: '20px', fontWeight: '800', boxShadow: '0 4px 10px rgba(0,0,0,0.15)', letterSpacing: '0.5px' }}>
-              โรงพยาบาลส่งเสริมสุขภาพตำบลคอโค
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '6px 20px 10px 20px' }}>
-            <div style={{ flex: 1, background: theme.bannerBg, color: '#ffffff', padding: '18px 24px', borderRadius: '14px', boxShadow: '0 6px 14px rgba(15,23,42,0.2)' }}>
-              <div style={{ fontSize: '26px', fontWeight: '900', color: '#fb923c', textShadow: '0 2px 4px rgba(0,0,0,0.4)', lineHeight: 1.2 }}>
-                {title || 'หัวข้อกิจกรรมประชาสัมพันธ์'}
-              </div>
-              {subtitle && (
-                <div style={{ fontSize: '18px', fontWeight: '700', color: '#fde047', marginTop: '4px' }}>
-                  {subtitle}
-                </div>
-              )}
-            </div>
-
-            <div style={{ width: '132px', backgroundColor: '#ffffff', color: '#0f172a', border: `2px solid ${theme.softBg}`, borderRadius: '12px', padding: '6px', textAlign: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.08)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <div style={{ width: '66px', height: '74px', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#e2e8f0', marginBottom: '4px' }}>
-                {exec2Photo ? <img src={exec2Photo} alt="exec2" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : null}
-              </div>
-              <div style={{ fontSize: '10.5px', fontWeight: '800', lineHeight: 1.2 }}>{exec2Name}</div>
-              <div style={{ fontSize: '9px', color: '#334155', lineHeight: 1.2, whiteSpace: 'pre-line' }}>{exec2Title}</div>
-            </div>
-          </div>
-
-          <div style={{ padding: '6px 24px', flex: 1 }}>
-            {renderGallery()}
-          </div>
-
-          <div style={{ padding: '12px 24px 8px 24px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ backgroundColor: '#f1f5f9', borderLeft: `6px solid ${theme.accent}`, borderRadius: '0 14px 14px 0', padding: '14px 18px', fontSize: '13.5px', lineHeight: 1.65, color: '#0f172a' }}>
-              {eventDate && <div style={{ fontWeight: '800', fontSize: '14.5px', marginBottom: '4px', color: theme.accent }}>{eventDate}</div>}
-              <div style={{ whiteSpace: 'pre-wrap' }}>{details}</div>
-            </div>
-
-            {motto && (
-              <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <span style={{ backgroundColor: theme.mottoBg, color: theme.mottoText, padding: '4px 26px', borderRadius: '999px', fontSize: '15px', fontWeight: '800', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>
-                  {motto}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div style={{ backgroundColor: '#f8fafc', borderTop: `3px solid ${theme.accent}`, padding: '10px 16px', textAlign: 'center', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>
-            {footerNote}
           </div>
         </div>
       </div>
