@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, type ChangeEvent, type MouseEvent as React
 import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
   FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download,
-  Layers, Type, SlidersHorizontal, RotateCcw, Wand2, CheckSquare
+  Layers, Type, SlidersHorizontal, RotateCcw, Wand2, CheckSquare,
+  ArrowUpToLine, ArrowDownToLine, ArrowUp, ArrowDown
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -446,6 +447,30 @@ export function OnePagePRPage() {
     )
   }
 
+  function moveImageLayer(direction: 'front' | 'back' | 'forward' | 'backward') {
+    if (selectedImgIds.length !== 1) return
+    const targetId = selectedImgIds[0]
+    setImages(prev => {
+      const idx = prev.findIndex(img => img.id === targetId)
+      if (idx === -1) return prev
+      const next = [...prev]
+      const [item] = next.splice(idx, 1)
+
+      if (direction === 'front') {
+        next.push(item)
+      } else if (direction === 'back') {
+        next.unshift(item)
+      } else if (direction === 'forward') {
+        const newIdx = Math.min(next.length, idx + 1)
+        next.splice(newIdx, 0, item)
+      } else if (direction === 'backward') {
+        const newIdx = Math.max(0, idx - 1)
+        next.splice(newIdx, 0, item)
+      }
+      return next
+    })
+  }
+
   function handleCancelImageEdit() {
     if (imgSnapshots.length > 0) {
       const snapMap = new Map(imgSnapshots.map(s => [s.id, s]))
@@ -787,7 +812,7 @@ export function OnePagePRPage() {
           <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
           <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
-            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งขอบ โค้งมน เงา แสง สี ขนาด
+            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งขอบ โค้งมน เงา แสง สี ขนาด และ Layer
           </div>
         </div>
       )
@@ -899,7 +924,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพอิสระ ปรับขอบ/ความโค้งมน/เงา เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพอิสระ ปรับขอบ/ความโค้งมน/เงา/Layer เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1499,7 +1524,7 @@ export function OnePagePRPage() {
         </div>
       </div>
 
-      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + ขอบ ความโค้งมน และเงา) */}
+      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + ขอบ ความโค้งมน เงา และ Layer) */}
       {selectedImgIds.length > 0 && (() => {
         const firstIdx = images.findIndex(i => i.id === selectedImgIds[0])
         if (firstIdx === -1) return null
@@ -1575,7 +1600,7 @@ export function OnePagePRPage() {
               </label>
             </div>
 
-            {/* ส่วนตั้งค่าขอบ ความโค้งมน และเงา */}
+            {/* ส่วนตั้งค่าขอบ ความโค้งมน เงา และ Layer */}
             <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <label>ความหนาขอบ: <strong>{sample.borderWidth}px</strong>
                 <input type="range" min={0} max={10} value={sample.borderWidth} onChange={e => updateSelectedImages({ borderWidth: Number(e.target.value) })} style={{ width: '100%' }} />
@@ -1651,6 +1676,100 @@ export function OnePagePRPage() {
                   ))}
                 </div>
               </div>
+
+              {!isMulti && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: '600', color: '#334155' }}>
+                    ลำดับชั้น (Layer): <strong>#{firstIdx + 1} / {images.length}</strong>
+                  </span>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
+                    <button
+                      type="button"
+                      onClick={() => moveImageLayer('back')}
+                      disabled={firstIdx === 0}
+                      title="ลงหลังสุด"
+                      style={{
+                        padding: '5px 2px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: firstIdx === 0 ? '#f1f5f9' : '#fff',
+                        color: firstIdx === 0 ? '#94a3b8' : '#334155',
+                        cursor: firstIdx === 0 ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        fontSize: '10px',
+                        gap: '2px',
+                      }}
+                    >
+                      <ArrowDownToLine size={13} /> หลังสุด
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveImageLayer('backward')}
+                      disabled={firstIdx === 0}
+                      title="ลง 1 ชั้น"
+                      style={{
+                        padding: '5px 2px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: firstIdx === 0 ? '#f1f5f9' : '#fff',
+                        color: firstIdx === 0 ? '#94a3b8' : '#334155',
+                        cursor: firstIdx === 0 ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        fontSize: '10px',
+                        gap: '2px',
+                      }}
+                    >
+                      <ArrowDown size={13} /> ลง 1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveImageLayer('forward')}
+                      disabled={firstIdx === images.length - 1}
+                      title="ขึ้น 1 ชั้น"
+                      style={{
+                        padding: '5px 2px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: firstIdx === images.length - 1 ? '#f1f5f9' : '#fff',
+                        color: firstIdx === images.length - 1 ? '#94a3b8' : '#334155',
+                        cursor: firstIdx === images.length - 1 ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        fontSize: '10px',
+                        gap: '2px',
+                      }}
+                    >
+                      <ArrowUp size={13} /> ขึ้น 1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveImageLayer('front')}
+                      disabled={firstIdx === images.length - 1}
+                      title="ขึ้นหน้าสุด"
+                      style={{
+                        padding: '5px 2px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: firstIdx === images.length - 1 ? '#f1f5f9' : '#fff',
+                        color: firstIdx === images.length - 1 ? '#94a3b8' : '#334155',
+                        cursor: firstIdx === images.length - 1 ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        fontSize: '10px',
+                        gap: '2px',
+                      }}
+                    >
+                      <ArrowUpToLine size={13} /> หน้าสุด
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {isMulti && (
