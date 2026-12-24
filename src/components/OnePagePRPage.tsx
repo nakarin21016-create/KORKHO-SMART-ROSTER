@@ -5,7 +5,8 @@ import {
   Layers, Type, SlidersHorizontal, RotateCcw, Wand2, CheckSquare,
   ArrowUpToLine, ArrowDownToLine, ArrowUp, ArrowDown,
   Newspaper, Orbit, Disc3, Images, Grid3X3,
-  Film, Columns2, GalleryHorizontal
+  Film, Columns2, GalleryHorizontal,
+  Move, Sticker
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -81,6 +82,46 @@ type LayoutPresetId =
   | 'leftHero'
   | 'honeycomb'
 
+type MovableKey =
+  | 'logo'
+  | 'headerText'
+  | 'exec1'
+  | 'ribbon'
+  | 'banner'
+  | 'exec2'
+  | 'details'
+  | 'motto'
+
+interface ElementOffset {
+  x: number
+  y: number
+}
+
+interface StickerItem {
+  id: string
+  emoji: string
+  label: string
+  x: number
+  y: number
+  size: number
+  rotate: number
+}
+
+const STICKER_PRESETS = [
+  { emoji: '⭐', label: 'ดาว' },
+  { emoji: '✨', label: 'ประกาย' },
+  { emoji: '❤️', label: 'หัวใจ' },
+  { emoji: '📢', label: 'ประกาศ' },
+  { emoji: '✅', label: 'ติ๊กถูก' },
+  { emoji: '🏅', label: 'เหรียญ' },
+  { emoji: '🛡️', label: 'โล่' },
+  { emoji: '🏥', label: 'รพ.สต.' },
+  { emoji: '💊', label: 'สุขภาพ' },
+  { emoji: '🦟', label: 'ยุงลาย' },
+  { emoji: '🎉', label: 'ฉลอง' },
+  { emoji: '👏', label: 'ปรบมือ' },
+]
+
 interface UploadedImage {
   id: string
   url: string
@@ -113,6 +154,8 @@ interface TextSettings {
   subtitleSize: number
   detailsSize: number
   mottoSize: number
+  offsets?: Partial<Record<MovableKey, ElementOffset>>
+  stickers?: StickerItem[]
 }
 
 const DEFAULT_TEXT_SETTINGS: TextSettings = {
@@ -191,6 +234,12 @@ export function OnePagePRPage() {
   } | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [downloadingImg, setDownloadingImg] = useState(false)
+
+  // โหมดขยับองค์ประกอบ + สติกเกอร์ตกแต่ง
+  const [moveElementsMode, setMoveElementsMode] = useState(false)
+  const [layoutOffsets, setLayoutOffsets] = useState<Partial<Record<MovableKey, ElementOffset>>>({})
+  const [stickers, setStickers] = useState<StickerItem[]>([])
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null)
 
   const [badgeText, setBadgeText] = useState('ประชาสัมพันธ์')
   const [title, setTitle] = useState('KICK OFF กำจัดลูกน้ำยุงลาย')
@@ -318,12 +367,106 @@ export function OnePagePRPage() {
     setTimeout(() => setStatusMsg(null), 3000)
   }
 
+  // ลากขยับองค์ประกอบหลัก (โลโก้, หัวข้อ, ผู้บังคับบัญชา ฯลฯ)
+  function getMovableStyle(key: MovableKey): React.CSSProperties {
+    const off = layoutOffsets[key] || { x: 0, y: 0 }
+    return {
+      transform: `translate(${off.x}px, ${off.y}px)`,
+      cursor: moveElementsMode ? 'move' : undefined,
+      outline: moveElementsMode ? '2px dashed #0284c7' : undefined,
+      outlineOffset: moveElementsMode ? '3px' : undefined,
+      position: 'relative',
+      zIndex: moveElementsMode ? 40 : undefined,
+    }
+  }
+
+  function handleElementPointerDown(e: ReactMouseEvent, key: MovableKey) {
+    if (!moveElementsMode || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const orig = layoutOffsets[key] || { x: 0, y: 0 }
+    const startX = e.clientX
+    const startY = e.clientY
+
+    const onMove = (me: MouseEvent) => {
+      const dx = Math.round(me.clientX - startX)
+      const dy = Math.round(me.clientY - startY)
+      setLayoutOffsets(prev => ({
+        ...prev,
+        [key]: { x: orig.x + dx, y: orig.y + dy },
+      }))
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  // เพิ่ม / ลาก / ปรับแต่งสติกเกอร์ตกแต่ง
+  function addSticker(emoji: string, label: string) {
+    const newItem: StickerItem = {
+      id: `stk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      emoji,
+      label,
+      x: 50,
+      y: 50,
+      size: 48,
+      rotate: 0,
+    }
+    setStickers(prev => [...prev, newItem])
+    setSelectedStickerId(newItem.id)
+    setSelectedImgIds([])
+    notify(`เพิ่มไอคอน "${label}" แล้ว คลิกซ้ายค้างเพื่อลากวางได้`)
+  }
+
+  function handleStickerPointerDown(e: ReactMouseEvent, item: StickerItem) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    setSelectedStickerId(item.id)
+    setSelectedImgIds([])
+    const startX = e.clientX
+    const startY = e.clientY
+    const origX = item.x
+    const origY = item.y
+
+    const onMove = (me: MouseEvent) => {
+      const container = canvasRef.current
+      if (!container) return
+      const rect = container.getBoundingClientRect()
+      const dx = me.clientX - startX
+      const dy = me.clientY - startY
+      const nextX = Math.max(4, Math.min(96, origX + (dx / rect.width) * 100))
+      const nextY = Math.max(4, Math.min(96, origY + (dy / rect.height) * 100))
+      setStickers(prev =>
+        prev.map(s => (s.id === item.id ? { ...s, x: Math.round(nextX), y: Math.round(nextY) } : s))
+      )
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  function updateSelectedSticker(patch: Partial<StickerItem>) {
+    if (!selectedStickerId) return
+    setStickers(prev => prev.map(s => (s.id === selectedStickerId ? { ...s, ...patch } : s)))
+  }
+
   async function handleDownloadImage() {
     if (!canvasRef.current) return
     const prevSelected = selectedImgIds
+    const prevMoveMode = moveElementsMode
+    const prevStickerId = selectedStickerId
     setSelectedImgIds([])
+    setSelectedStickerId(null)
+    setMoveElementsMode(false)
     setDownloadingImg(true)
-    await new Promise(r => setTimeout(r, 60))
+    await new Promise(r => setTimeout(r, 80))
     try {
       const a4Width = 794
       const a4Height = 1123
@@ -346,6 +489,8 @@ export function OnePagePRPage() {
       alert('ไม่สามารถสร้างไฟล์รูปภาพได้ กรุณาลองใหม่อีกครั้ง')
     }
     setSelectedImgIds(prevSelected)
+    setSelectedStickerId(prevStickerId)
+    setMoveElementsMode(prevMoveMode)
     setDownloadingImg(false)
   }
 
@@ -404,6 +549,7 @@ export function OnePagePRPage() {
       const last = processed[processed.length - 1]
       setImgSnapshots([{ ...last }])
       setSelectedImgIds([last.id])
+      setSelectedStickerId(null)
     }
     e.target.value = ''
   }
@@ -428,6 +574,7 @@ export function OnePagePRPage() {
   }
 
   function openImageEditor(id: string, isMulti = false) {
+    setSelectedStickerId(null)
     setSelectedImgIds(prev => {
       const next = isMulti
         ? prev.includes(id)
@@ -451,6 +598,7 @@ export function OnePagePRPage() {
   }
 
   function handleSelectAllImages() {
+    setSelectedStickerId(null)
     const allIds = images.map(i => i.id)
     setSelectedImgIds(allIds)
     setImgSnapshots(images.map((im, idx) => ({ ...normalizeImage(im, idx) })))
@@ -722,7 +870,6 @@ export function OnePagePRPage() {
     handleAutoArrange()
   }
 
-  // โหมดสมมาตร: ปรับขนาดให้เท่ากันหมดแล้วจัดเรียงสมมาตรพร้อมเว้นช่องไฟ
   function handleAutoArrange() {
     if (images.length === 0) return
     const n = images.length
@@ -763,7 +910,6 @@ export function OnePagePRPage() {
     notify(`จัดเรียงรูปภาพ ${n} รูปให้ขนาดเท่ากันและสมมาตรแล้ว`)
   }
 
-  // โหมดคงขนาดเดิม: คงขนาดแต่ละรูปตามที่ผู้ใช้ปรับไว้ แล้วจัดวางอัตโนมัติไม่ให้ทับซ้อนกัน
   function handleSmartArrangeKeepSize() {
     if (images.length === 0) return
     const container = galleryRef.current
@@ -830,7 +976,7 @@ export function OnePagePRPage() {
   }
 
   function handleImagePointerDown(e: ReactMouseEvent, img: Required<UploadedImage>) {
-    if (e.button !== 0) return
+    if (e.button !== 0 || moveElementsMode) return
     e.preventDefault()
     dragStateRef.current = {
       id: img.id,
@@ -917,6 +1063,9 @@ export function OnePagePRPage() {
     setBgLayers([])
     setSelectedImgIds([])
     setImgSnapshots([])
+    setLayoutOffsets({})
+    setStickers([])
+    setSelectedStickerId(null)
     setTextSettings(DEFAULT_TEXT_SETTINGS)
     notify('เริ่มสร้างใบประชาสัมพันธ์ใหม่ (คงข้อมูลผู้บังคับบัญชาเดิมไว้)')
   }
@@ -932,7 +1081,16 @@ export function OnePagePRPage() {
     setFooterNote(item.footer_note || '')
     setSelectedThemeId(item.theme_id || 'korkho')
     setLayoutStyle(item.layout_style === 'rounded' ? 'rounded' : 'hexagon')
-    setTextSettings({ ...DEFAULT_TEXT_SETTINGS, ...(item.text_settings || {}) })
+    const mergedTextSettings = { ...DEFAULT_TEXT_SETTINGS, ...(item.text_settings || {}) }
+    setTextSettings({
+      titleSize: mergedTextSettings.titleSize,
+      subtitleSize: mergedTextSettings.subtitleSize,
+      detailsSize: mergedTextSettings.detailsSize,
+      mottoSize: mergedTextSettings.mottoSize,
+    })
+    setLayoutOffsets(mergedTextSettings.offsets || {})
+    setStickers(Array.isArray(mergedTextSettings.stickers) ? mergedTextSettings.stickers : [])
+    setSelectedStickerId(null)
     const loadedImages = Array.isArray(item.images) ? item.images.map((im, i) => normalizeImage(im, i)) : []
     setImages(loadedImages)
     setSelectedImgIds([])
@@ -970,7 +1128,11 @@ export function OnePagePRPage() {
       footer_note: footerNote,
       theme_id: selectedThemeId,
       layout_style: layoutStyle,
-      text_settings: textSettings,
+      text_settings: {
+        ...textSettings,
+        offsets: layoutOffsets,
+        stickers,
+      },
       images,
       bg_layers: bgLayers,
       logo_url: logoUrl,
@@ -1094,7 +1256,7 @@ export function OnePagePRPage() {
                 aspectRatio: isHex ? '1.12 / 1' : '4 / 3',
                 transform: `translate(-50%, -50%) rotate(${img.rotate}deg)`,
                 filter: getShadowFilter(img.shadow, isSelected),
-                cursor: isDragging ? 'grabbing' : 'grab',
+                cursor: moveElementsMode ? 'default' : isDragging ? 'grabbing' : 'grab',
                 zIndex: isDragging ? 50 : isSelected ? 20 : idx + 1,
               }}
             >
@@ -1166,9 +1328,29 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพอิสระ เลือกเทมเพลตจัดเรียงอัตโนมัติ 9 แบบ ปรับขอบ/โค้งมน/เอียง/เงา/Layer โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพ & องค์ประกอบได้อิสระ เทมเพลต 9 แบบ ไอคอนตกแต่ง ปรับขอบ/เงา/เอียง/Layer โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setMoveElementsMode(v => !v)
+              setSelectedImgIds([])
+              setSelectedStickerId(null)
+            }}
+            className="btn"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: moveElementsMode ? '#0284c7' : '#f1f5f9',
+              border: moveElementsMode ? '1px solid #0284c7' : '1px solid #cbd5e1',
+              color: moveElementsMode ? '#ffffff' : '#0f172a',
+              fontWeight: 'bold',
+            }}
+          >
+            <Move size={17} /> {moveElementsMode ? 'กำลังขยับองค์ประกอบ (กดเพื่อเสร็จ)' : 'ขยับองค์ประกอบ'}
+          </button>
           <button
             type="button"
             onClick={() => setShowHistory(v => !v)}
@@ -1213,6 +1395,34 @@ export function OnePagePRPage() {
           </button>
         </div>
       </div>
+
+      {moveElementsMode && (
+        <div
+          className="no-print"
+          style={{
+            backgroundColor: '#e0f2fe',
+            border: '1px solid #38bdf8',
+            color: '#0c4a6e',
+            padding: '10px 16px',
+            borderRadius: '10px',
+            fontSize: '13.5px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span><strong>โหมดขยับองค์ประกอบเปิดอยู่:</strong> คลิกซ้ายค้างที่กรอบเส้นประ (โลโก้, หัวข้อ, ผู้บังคับบัญชา, รายละเอียด ฯลฯ) แล้วลากย้ายตำแหน่งได้เลย</span>
+          <button
+            type="button"
+            onClick={() => { setLayoutOffsets({}); notify('รีเซ็ตตำแหน่งองค์ประกอบกลับค่าเริ่มต้นแล้ว') }}
+            style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #0284c7', backgroundColor: '#fff', color: '#0284c7', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+          >
+            <RotateCcw size={13} /> รีเซ็ตตำแหน่งทั้งหมด
+          </button>
+        </div>
+      )}
 
       {statusMsg && (
         <div
@@ -1368,6 +1578,42 @@ export function OnePagePRPage() {
             <textarea rows={4} value={details} onChange={e => setDetails(e.target.value)} placeholder="รายละเอียดกิจกรรม" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }} />
             <input type="text" value={motto} onChange={e => setMotto(e.target.value)} placeholder="คติพจน์" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }} />
             <input type="text" value={footerNote} onChange={e => setFooterNote(e.target.value)} placeholder="ข้อมูลติดต่อส่วนท้าย" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
+          </div>
+
+          {/* ไอคอน / สติกเกอร์ตกแต่ง */}
+          <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Sticker size={17} color={theme.accent} /> ไอคอน / สติกเกอร์ตกแต่ง ({stickers.length})
+            </h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
+              {STICKER_PRESETS.map(s => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => addSticker(s.emoji, s.label)}
+                  style={{
+                    padding: '6px 4px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#f8fafc',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '2px',
+                    fontSize: '10.5px',
+                  }}
+                >
+                  <span style={{ fontSize: '20px', lineHeight: 1.2 }}>{s.emoji}</span>
+                  <span>{s.label}</span>
+                </button>
+              ))}
+            </div>
+            {stickers.length > 0 && (
+              <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                * คลิกที่ไอคอนบนกระดาษ A4 เพื่อลากย้าย ปรับขนาด หมุน หรือลบ
+              </div>
+            )}
           </div>
 
           {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + เทมเพลตจัดเรียง 9 แบบ + คงขนาดเดิม) */}
@@ -1720,11 +1966,55 @@ export function OnePagePRPage() {
             />
           ))}
 
+          {/* สติกเกอร์ตกแต่งบนกระดาษ A4 */}
+          {stickers.map(stk => {
+            const isSel = selectedStickerId === stk.id
+            return (
+              <div
+                key={stk.id}
+                onMouseDown={e => handleStickerPointerDown(e, stk)}
+                title="คลิกซ้ายค้างเพื่อลากวาง | คลิกเพื่อปรับขนาดหรือลบ"
+                style={{
+                  position: 'absolute',
+                  left: `${stk.x}%`,
+                  top: `${stk.y}%`,
+                  transform: `translate(-50%, -50%) rotate(${stk.rotate}deg)`,
+                  fontSize: `${stk.size}px`,
+                  lineHeight: 1,
+                  cursor: 'grab',
+                  userSelect: 'none',
+                  zIndex: isSel ? 90 : 80,
+                  outline: isSel ? '2px dashed #facc15' : undefined,
+                  borderRadius: '8px',
+                  padding: '2px',
+                  filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.18))',
+                }}
+              >
+                {stk.emoji}
+              </div>
+            )
+          })}
+
           <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'stretch', background: theme.headerBg, color: '#fff', padding: '14px 20px', gap: '12px' }}>
-              <div style={{ width: '88px', height: '88px', borderRadius: '50%', backgroundColor: '#ffffff', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.2)' }}>
+              <div
+                onMouseDown={e => handleElementPointerDown(e, 'logo')}
+                style={{
+                  width: '88px',
+                  height: '88px',
+                  borderRadius: '50%',
+                  backgroundColor: '#ffffff',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.2)',
+                  ...getMovableStyle('logo'),
+                }}
+              >
                 {logoUrl ? (
-                  <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '50%' }} />
+                  <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '50%', pointerEvents: 'none' }} />
                 ) : (
                   <div style={{ fontSize: '10px', textAlign: 'center', color: '#0369a1', fontWeight: 'bold', lineHeight: 1.2 }}>
                     กระทรวง<br />สาธารณสุข
@@ -1732,7 +2022,17 @@ export function OnePagePRPage() {
                 )}
               </div>
 
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', textAlign: 'center' }}>
+              <div
+                onMouseDown={e => handleElementPointerDown(e, 'headerText')}
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  textAlign: 'center',
+                  ...getMovableStyle('headerText'),
+                }}
+              >
                 <div style={{ fontSize: '21px', fontWeight: '800', textShadow: '0 2px 4px rgba(0,0,0,0.25)' }}>
                   สำนักงานสาธารณสุขอำเภอเมืองสุรินทร์
                 </div>
@@ -1746,9 +2046,26 @@ export function OnePagePRPage() {
                 </div>
               </div>
 
-              <div style={{ width: '132px', backgroundColor: '#ffffff', color: '#0f172a', borderRadius: '12px', padding: '6px', textAlign: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.18)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+              <div
+                onMouseDown={e => handleElementPointerDown(e, 'exec1')}
+                style={{
+                  width: '132px',
+                  backgroundColor: '#ffffff',
+                  color: '#0f172a',
+                  borderRadius: '12px',
+                  padding: '6px',
+                  textAlign: 'center',
+                  flexShrink: 0,
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.18)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  ...getMovableStyle('exec1'),
+                }}
+              >
                 <div style={{ width: '66px', height: '74px', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#e2e8f0', marginBottom: '4px' }}>
-                  {exec1Photo ? <img src={exec1Photo} alt="exec1" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : null}
+                  {exec1Photo ? <img src={exec1Photo} alt="exec1" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top', pointerEvents: 'none' }} /> : null}
                 </div>
                 <div style={{ fontSize: '10.5px', fontWeight: '800', lineHeight: 1.2 }}>{exec1Name}</div>
                 <div style={{ fontSize: '9px', color: '#334155', lineHeight: 1.2 }}>{exec1Title}</div>
@@ -1756,13 +2073,37 @@ export function OnePagePRPage() {
             </div>
 
             <div style={{ backgroundColor: 'rgba(248,250,252,0.85)', padding: '8px 20px', display: 'flex', justifyContent: 'center' }}>
-              <div style={{ background: theme.ribbonBg, color: '#ffffff', padding: '6px 34px', borderRadius: '999px', fontSize: '20px', fontWeight: '800', boxShadow: '0 4px 10px rgba(0,0,0,0.15)', letterSpacing: '0.5px' }}>
+              <div
+                onMouseDown={e => handleElementPointerDown(e, 'ribbon')}
+                style={{
+                  background: theme.ribbonBg,
+                  color: '#ffffff',
+                  padding: '6px 34px',
+                  borderRadius: '999px',
+                  fontSize: '20px',
+                  fontWeight: '800',
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.15)',
+                  letterSpacing: '0.5px',
+                  ...getMovableStyle('ribbon'),
+                }}
+              >
                 โรงพยาบาลส่งเสริมสุขภาพตำบลคอโค
               </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '6px 20px 10px 20px' }}>
-              <div style={{ flex: 1, background: theme.bannerBg, color: '#ffffff', padding: '18px 24px', borderRadius: '14px', boxShadow: '0 6px 14px rgba(15,23,42,0.2)' }}>
+              <div
+                onMouseDown={e => handleElementPointerDown(e, 'banner')}
+                style={{
+                  flex: 1,
+                  background: theme.bannerBg,
+                  color: '#ffffff',
+                  padding: '18px 24px',
+                  borderRadius: '14px',
+                  boxShadow: '0 6px 14px rgba(15,23,42,0.2)',
+                  ...getMovableStyle('banner'),
+                }}
+              >
                 <div style={{ fontSize: `${textSettings.titleSize}px`, fontWeight: '900', color: '#fb923c', textShadow: '0 2px 4px rgba(0,0,0,0.4)', lineHeight: 1.2 }}>
                   {title || 'หัวข้อกิจกรรมประชาสัมพันธ์'}
                 </div>
@@ -1773,9 +2114,26 @@ export function OnePagePRPage() {
                 )}
               </div>
 
-              <div style={{ width: '132px', backgroundColor: '#ffffff', color: '#0f172a', border: `2px solid ${theme.softBg}`, borderRadius: '12px', padding: '6px', textAlign: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.08)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <div
+                onMouseDown={e => handleElementPointerDown(e, 'exec2')}
+                style={{
+                  width: '132px',
+                  backgroundColor: '#ffffff',
+                  color: '#0f172a',
+                  border: `2px solid ${theme.softBg}`,
+                  borderRadius: '12px',
+                  padding: '6px',
+                  textAlign: 'center',
+                  flexShrink: 0,
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.08)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  ...getMovableStyle('exec2'),
+                }}
+              >
                 <div style={{ width: '66px', height: '74px', borderRadius: '8px', overflow: 'hidden', backgroundColor: '#e2e8f0', marginBottom: '4px' }}>
-                  {exec2Photo ? <img src={exec2Photo} alt="exec2" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} /> : null}
+                  {exec2Photo ? <img src={exec2Photo} alt="exec2" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top', pointerEvents: 'none' }} /> : null}
                 </div>
                 <div style={{ fontSize: '10.5px', fontWeight: '800', lineHeight: 1.2 }}>{exec2Name}</div>
                 <div style={{ fontSize: '9px', color: '#334155', lineHeight: 1.2, whiteSpace: 'pre-line' }}>{exec2Title}</div>
@@ -1787,14 +2145,38 @@ export function OnePagePRPage() {
             </div>
 
             <div style={{ padding: '12px 24px 8px 24px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ backgroundColor: 'rgba(241,245,249,0.92)', borderLeft: `6px solid ${theme.accent}`, borderRadius: '0 14px 14px 0', padding: '14px 18px', fontSize: `${textSettings.detailsSize}px`, lineHeight: 1.65, color: '#0f172a' }}>
+              <div
+                onMouseDown={e => handleElementPointerDown(e, 'details')}
+                style={{
+                  backgroundColor: 'rgba(241,245,249,0.92)',
+                  borderLeft: `6px solid ${theme.accent}`,
+                  borderRadius: '0 14px 14px 0',
+                  padding: '14px 18px',
+                  fontSize: `${textSettings.detailsSize}px`,
+                  lineHeight: 1.65,
+                  color: '#0f172a',
+                  ...getMovableStyle('details'),
+                }}
+              >
                 {eventDate && <div style={{ fontWeight: '800', fontSize: `${textSettings.detailsSize + 1}px`, marginBottom: '4px', color: theme.accent }}>{eventDate}</div>}
                 <div style={{ whiteSpace: 'pre-wrap' }}>{details}</div>
               </div>
 
               {motto && (
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  <span style={{ backgroundColor: theme.mottoBg, color: theme.mottoText, padding: '4px 26px', borderRadius: '999px', fontSize: `${textSettings.mottoSize}px`, fontWeight: '800', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>
+                  <span
+                    onMouseDown={e => handleElementPointerDown(e, 'motto')}
+                    style={{
+                      backgroundColor: theme.mottoBg,
+                      color: theme.mottoText,
+                      padding: '4px 26px',
+                      borderRadius: '999px',
+                      fontSize: `${textSettings.mottoSize}px`,
+                      fontWeight: '800',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
+                      ...getMovableStyle('motto'),
+                    }}
+                  >
                     {motto}
                   </span>
                 </div>
@@ -1808,7 +2190,61 @@ export function OnePagePRPage() {
         </div>
       </div>
 
-      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + เอียง ขอบ ความโค้งมน เงา และ Layer) */}
+      {/* ป๊อปอัปปรับแต่งสติกเกอร์ที่เลือก */}
+      {selectedStickerId && (() => {
+        const stk = stickers.find(s => s.id === selectedStickerId)
+        if (!stk) return null
+        return (
+          <div
+            className="no-print"
+            style={{
+              position: 'fixed',
+              right: '24px',
+              bottom: '24px',
+              width: '280px',
+              backgroundColor: '#ffffff',
+              border: `2px solid ${theme.accent}`,
+              borderRadius: '14px',
+              padding: '14px',
+              boxShadow: '0 14px 36px rgba(15,23,42,0.28)',
+              zIndex: 1000,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '9px',
+              fontSize: '12.5px',
+            }}
+          >
+            <strong style={{ color: theme.accent }}>ปรับแต่งไอคอน {stk.emoji} {stk.label}</strong>
+            <label>ขนาด: <strong>{stk.size}px</strong>
+              <input type="range" min={20} max={140} value={stk.size} onChange={e => updateSelectedSticker({ size: Number(e.target.value) })} style={{ width: '100%' }} />
+            </label>
+            <label>มุมเอียง: <strong>{stk.rotate}°</strong>
+              <input type="range" min={-180} max={180} value={stk.rotate} onChange={e => updateSelectedSticker({ rotate: Number(e.target.value) })} style={{ width: '100%' }} />
+            </label>
+            <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setStickers(prev => prev.filter(s => s.id !== stk.id))
+                  setSelectedStickerId(null)
+                }}
+                style={{ flex: 1, padding: '7px', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+              >
+                ลบไอคอน
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedStickerId(null)}
+                style={{ flex: 1, padding: '7px', borderRadius: '8px', border: 'none', backgroundColor: '#059669', color: '#fff', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+              >
+                เสร็จสิ้น
+              </button>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก */}
       {selectedImgIds.length > 0 && (() => {
         const firstIdx = images.findIndex(i => i.id === selectedImgIds[0])
         if (firstIdx === -1) return null
@@ -1888,7 +2324,6 @@ export function OnePagePRPage() {
               </label>
             </div>
 
-            {/* ส่วนตั้งค่าขอบ ความโค้งมน เงา และ Layer */}
             <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <label>ความหนาขอบ: <strong>{sample.borderWidth}px</strong>
                 <input type="range" min={0} max={10} value={sample.borderWidth} onChange={e => updateSelectedImages({ borderWidth: Number(e.target.value) })} style={{ width: '100%' }} />
