@@ -4,7 +4,8 @@ import {
   FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download,
   Layers, Type, SlidersHorizontal, RotateCcw, Wand2, CheckSquare,
   ArrowUpToLine, ArrowDownToLine, ArrowUp, ArrowDown,
-  Newspaper, Orbit, Disc3, Images, Grid3X3
+  Newspaper, Orbit, Disc3, Images, Grid3X3,
+  Film, Columns2, GalleryHorizontal
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -69,7 +70,16 @@ const THEMES: ThemePreset[] = [
 ]
 
 type ShadowStyle = 'none' | 'soft' | 'deep'
-type LayoutPresetId = 'magazine' | 'spiral' | 'orbit' | 'polaroid' | 'grid'
+type LayoutPresetId =
+  | 'magazine'
+  | 'spiral'
+  | 'orbit'
+  | 'polaroid'
+  | 'grid'
+  | 'filmstrip'
+  | 'fan'
+  | 'leftHero'
+  | 'honeycomb'
 
 interface UploadedImage {
   id: string
@@ -486,7 +496,7 @@ export function OnePagePRPage() {
     notify('ยกเลิกการแก้ไขและคืนค่าเดิมแล้ว')
   }
 
-  // เทมเพลตการจัดเรียงอัตโนมัติ 5 รูปแบบ
+  // เทมเพลตการจัดเรียงอัตโนมัติ 9 รูปแบบ
   function applyLayoutPreset(preset: LayoutPresetId) {
     if (images.length === 0) return
     const n = images.length
@@ -594,6 +604,118 @@ export function OnePagePRPage() {
       })
       setImages(arranged)
       notify('จัดเรียงแบบ "โพลารอยด์ (Polaroid)" พร้อมเอียงรูปเบาๆ แล้ว')
+      return
+    }
+
+    if (preset === 'filmstrip') {
+      setLayoutStyle('rounded')
+      const arranged = images.map((img, idx) => {
+        const t = n === 1 ? 0.5 : idx / (n - 1)
+        const x = n === 1 ? 50 : 14 + t * 72
+        const y = n === 1 ? 50 : 34 + t * 32
+        const scale = n <= 3 ? 38 : n <= 5 ? 30 : 24
+        return {
+          ...img,
+          x: Math.round(x),
+          y: Math.round(y),
+          scale,
+          rotate: -5,
+          borderWidth: 5,
+          borderColor: '#ffffff',
+          borderRadius: 4,
+          shadow: 'deep' as ShadowStyle,
+        }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "ฟิล์มสตริป (Filmstrip)" แล้ว')
+      return
+    }
+
+    if (preset === 'fan') {
+      setLayoutStyle('rounded')
+      const mid = (n - 1) / 2
+      const arranged = images.map((img, idx) => {
+        const offset = idx - mid
+        const norm = mid === 0 ? 0 : offset / mid
+        const x = 50 + norm * 32
+        const y = 52 + Math.abs(norm) * 10
+        const rotate = norm * 16
+        const scale = n <= 3 ? 38 : n <= 5 ? 32 : 27
+        return {
+          ...img,
+          x: Math.round(x),
+          y: Math.round(y),
+          scale,
+          rotate: Math.round(rotate),
+          borderWidth: 6,
+          borderColor: '#ffffff',
+          borderRadius: 10,
+          shadow: 'deep' as ShadowStyle,
+        }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "พัดคลี่ (Fan)" แล้ว')
+      return
+    }
+
+    if (preset === 'leftHero') {
+      setLayoutStyle('rounded')
+      const subCount = Math.max(1, n - 1)
+      const arranged = images.map((img, idx) => {
+        if (n === 1) {
+          return { ...img, x: 50, y: 50, scale: 68, rotate: 0, borderWidth: 4, borderColor: '#ffffff', borderRadius: 14, shadow: 'soft' as ShadowStyle }
+        }
+        if (idx === 0) {
+          return { ...img, x: 33, y: 50, scale: 54, rotate: 0, borderWidth: 4, borderColor: '#ffffff', borderRadius: 14, shadow: 'soft' as ShadowStyle }
+        }
+        const subIdx = idx - 1
+        const stepY = subCount === 1 ? 0 : 72 / subCount
+        const y = subCount === 1 ? 50 : 14 + stepY * (subIdx + 0.5)
+        const scale = subCount <= 2 ? 31 : subCount === 3 ? 27 : 22
+        return {
+          ...img,
+          x: 78,
+          y: Math.round(y),
+          scale,
+          rotate: 0,
+          borderWidth: 4,
+          borderColor: '#ffffff',
+          borderRadius: 10,
+          shadow: 'soft' as ShadowStyle,
+        }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "เด่นซ้าย (Left Hero)" แล้ว')
+      return
+    }
+
+    if (preset === 'honeycomb') {
+      setLayoutStyle('hexagon')
+      const cols = n <= 2 ? n : 3
+      const rows = Math.ceil(n / cols)
+      const scale = n <= 2 ? 40 : n <= 5 ? 30 : 26
+      const arranged = images.map((img, idx) => {
+        const r = Math.floor(idx / cols)
+        const c = idx % cols
+        const isOddRow = r % 2 === 1
+        const baseStepX = 28
+        const startX = 50 - ((cols - 1) * baseStepX) / 2
+        const x = Math.max(16, Math.min(84, startX + c * baseStepX + (isOddRow ? 14 : 0)))
+        const stepY = rows === 1 ? 0 : 54 / Math.max(1, rows - 1)
+        const y = rows === 1 ? 50 : 23 + r * stepY
+        return {
+          ...img,
+          x: Math.round(x),
+          y: Math.round(y),
+          scale,
+          rotate: 0,
+          borderWidth: 4,
+          borderColor: '#ffffff',
+          shadow: 'soft' as ShadowStyle,
+        }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "รังผึ้งชิด (Honeycomb)" แล้ว')
       return
     }
 
@@ -1044,7 +1166,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพอิสระ เลือกเทมเพลตจัดเรียงอัตโนมัติ 5 แบบ ปรับขอบ/โค้งมน/เอียง/เงา/Layer โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพอิสระ เลือกเทมเพลตจัดเรียงอัตโนมัติ 9 แบบ ปรับขอบ/โค้งมน/เอียง/เงา/Layer โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1248,7 +1370,7 @@ export function OnePagePRPage() {
             <input type="text" value={footerNote} onChange={e => setFooterNote(e.target.value)} placeholder="ข้อมูลติดต่อส่วนท้าย" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
           </div>
 
-          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + เทมเพลตจัดเรียง 5 แบบ + คงขนาดเดิม) */}
+          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + เทมเพลตจัดเรียง 9 แบบ + คงขนาดเดิม) */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม ({images.length} รูป)
@@ -1296,7 +1418,7 @@ export function OnePagePRPage() {
                   <Wand2 size={15} /> จัดวางอัตโนมัติ (คงขนาดเดิม / ไม่ซ้อนทับ)
                 </button>
 
-                {/* ปุ่มเลือกเทมเพลต 5 รูปแบบ */}
+                {/* ปุ่มเลือกเทมเพลต 9 รูปแบบ */}
                 <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ fontSize: '11.5px', fontWeight: 'bold', color: '#334155' }}>
                     เลือกเทมเพลตจัดเรียงอัตโนมัติ (ปรับทรง & ขนาดให้ทันที):
@@ -1304,9 +1426,13 @@ export function OnePagePRPage() {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                     {([
                       { id: 'magazine', label: 'นิตยสาร', Icon: Newspaper },
+                      { id: 'leftHero', label: 'เด่นซ้าย', Icon: Columns2 },
                       { id: 'spiral', label: 'วนก้นหอย', Icon: Disc3 },
                       { id: 'orbit', label: 'โฟกัสกลาง', Icon: Orbit },
                       { id: 'polaroid', label: 'โพลารอยด์', Icon: Images },
+                      { id: 'fan', label: 'พัดคลี่', Icon: GalleryHorizontal },
+                      { id: 'filmstrip', label: 'ฟิล์มสตริป', Icon: Film },
+                      { id: 'honeycomb', label: 'รังผึ้งชิด', Icon: Hexagon },
                     ] as const).map(({ id, label, Icon }) => (
                       <button
                         key={id}
