@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
   FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download,
-  Layers, Type, SlidersHorizontal, RotateCcw
+  Layers, Type, SlidersHorizontal, RotateCcw, Wand2
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -70,14 +70,12 @@ interface UploadedImage {
   id: string
   url: string
   name: string
-  // ตำแหน่งและขนาดแบบอิสระ
-  x?: number          // % แนวนอน (0 - 100)
-  y?: number          // % แนวตั้ง (0 - 100)
-  scale?: number      // % ขนาดความกว้าง (15 - 100)
-  // ปรับแสง สี ความคมชัด
-  brightness?: number // 50 - 160 (%)
-  contrast?: number   // 50 - 160 (%)
-  saturate?: number   // 0 - 200 (%)
+  x?: number
+  y?: number
+  scale?: number
+  brightness?: number
+  contrast?: number
+  saturate?: number
 }
 
 interface BgLayer {
@@ -290,7 +288,7 @@ export function OnePagePRPage() {
   async function handleDownloadImage() {
     if (!canvasRef.current) return
     const prevSelected = selectedImgId
-    setSelectedImgId(null) // ซ่อนกรอบไฮไลต์ตอนบันทึกภาพ
+    setSelectedImgId(null)
     setDownloadingImg(true)
     await new Promise(r => setTimeout(r, 60))
     try {
@@ -386,6 +384,40 @@ export function OnePagePRPage() {
     }
   }
 
+  function handleAutoArrange() {
+    if (images.length === 0) return
+    const n = images.length
+    const cols = n === 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4
+    const rows = Math.ceil(n / cols)
+
+    const scale =
+      cols === 1 ? 58 :
+      cols === 2 ? (rows === 1 ? 45 : 36) :
+      cols === 3 ? (rows <= 2 ? 30 : 25) : 22
+
+    const arranged = images.map((img, idx) => {
+      const r = Math.floor(idx / cols)
+      const c = idx % cols
+      const itemsInRow = r === rows - 1 ? n - r * cols : cols
+
+      const colStep = itemsInRow === 1 ? 0 : (100 - 10) / itemsInRow
+      const x = itemsInRow === 1 ? 50 : 5 + colStep * (c + 0.5)
+
+      const rowStep = rows === 1 ? 0 : (100 - 10) / rows
+      const y = rows === 1 ? 50 : 5 + rowStep * (r + 0.5)
+
+      return {
+        ...img,
+        x: Math.round(x),
+        y: Math.round(y),
+        scale,
+      }
+    })
+
+    setImages(arranged)
+    notify(`จัดเรียงรูปภาพ ${n} รูปให้ขนาดเท่ากันและสมมาตรแล้ว`)
+  }
+
   async function handleBgUpload(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || [])
     if (files.length === 0) return
@@ -442,7 +474,7 @@ export function OnePagePRPage() {
     setTextSettings({ ...DEFAULT_TEXT_SETTINGS, ...(item.text_settings || {}) })
     const loadedImages = Array.isArray(item.images) ? item.images.map((im, i) => normalizeImage(im, i)) : []
     setImages(loadedImages)
-    setSelectedImgId(loadedImages[0]?.id || null)
+    setSelectedImgId(null)
     setBgLayers(Array.isArray(item.bg_layers) ? item.bg_layers : [])
     if (item.logo_url) setLogoUrl(item.logo_url)
     if (item.exec1_name) setExec1Name(item.exec1_name)
@@ -552,7 +584,7 @@ export function OnePagePRPage() {
           <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
           <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
-            อัปโหลดรูปภาพทางด้านซ้าย เพื่อปรับขนาด ตำแหน่ง แสง สี และความคมชัดแยกแต่ละรูปได้อย่างอิสระ
+            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกที่รูปเพื่อเปิดหน้าต่างปรับแต่งแสง สี ขนาด และตำแหน่งได้ทันที
           </div>
         </div>
       )
@@ -577,6 +609,7 @@ export function OnePagePRPage() {
             <div
               key={img.id}
               onClick={() => setSelectedImgId(img.id)}
+              title="คลิกเพื่อปรับแต่งรูปภาพ"
               style={{
                 position: 'absolute',
                 left: `${img.x}%`,
@@ -648,7 +681,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ปรับตำแหน่ง/ขนาด/แสง/สีรูปภาพได้อิสระ ปรับขนาดฟอนต์ แนบพื้นหลังหลายไฟล์ โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">คลิกที่รูปเพื่อเปิดป๊อปอัปปรับตำแหน่ง/ขนาด/แสงสี จัดเรียงสมมาตรอัตโนมัติ โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -761,7 +794,7 @@ export function OnePagePRPage() {
       )}
 
       {/* Main Split View */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 410px) 1fr', gap: '20px', alignItems: 'start', overflowX: 'auto' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(330px, 390px) 1fr', gap: '20px', alignItems: 'start', overflowX: 'auto' }}>
         {/* ซ้าย: ฟอร์มแก้ไข */}
         <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* เนื้อหาและดีไซน์ */}
@@ -843,55 +876,108 @@ export function OnePagePRPage() {
               </button>
             </div>
 
-            <input
-              type="text"
-              value={badgeText}
-              onChange={e => setBadgeText(e.target.value)}
-              placeholder="ป้ายกำกับ (เช่น ประชาสัมพันธ์)"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
-            />
-            <input
-              type="text"
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              placeholder="หัวข้อเรื่องกิจกรรม *"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
-            />
-            <input
-              type="text"
-              value={subtitle}
-              onChange={e => setSubtitle(e.target.value)}
-              placeholder="คำโปรยรอง"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
-            />
-            <input
-              type="text"
-              value={eventDate}
-              onChange={e => setEventDate(e.target.value)}
-              placeholder="วันที่จัดกิจกรรม"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
-            />
-            <textarea
-              rows={4}
-              value={details}
-              onChange={e => setDetails(e.target.value)}
-              placeholder="รายละเอียดกิจกรรม"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }}
-            />
-            <input
-              type="text"
-              value={motto}
-              onChange={e => setMotto(e.target.value)}
-              placeholder="คติพจน์"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
-            />
-            <input
-              type="text"
-              value={footerNote}
-              onChange={e => setFooterNote(e.target.value)}
-              placeholder="ข้อมูลติดต่อส่วนท้าย"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }}
-            />
+            <input type="text" value={badgeText} onChange={e => setBadgeText(e.target.value)} placeholder="ป้ายกำกับ (เช่น ประชาสัมพันธ์)" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }} />
+            <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="หัวข้อเรื่องกิจกรรม *" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }} />
+            <input type="text" value={subtitle} onChange={e => setSubtitle(e.target.value)} placeholder="คำโปรยรอง" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }} />
+            <input type="text" value={eventDate} onChange={e => setEventDate(e.target.value)} placeholder="วันที่จัดกิจกรรม" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }} />
+            <textarea rows={4} value={details} onChange={e => setDetails(e.target.value)} placeholder="รายละเอียดกิจกรรม" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }} />
+            <input type="text" value={motto} onChange={e => setMotto(e.target.value)} placeholder="คติพจน์" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }} />
+            <input type="text" value={footerNote} onChange={e => setFooterNote(e.target.value)} placeholder="ข้อมูลติดต่อส่วนท้าย" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
+          </div>
+
+          {/* รูปภาพกิจกรรม (แบบกระชับ + ปุ่มจัดเรียงอัตโนมัติ) */}
+          <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม ({images.length} รูป)
+            </h2>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '10px',
+                borderRadius: '10px',
+                border: `2px dashed ${theme.accent}`,
+                backgroundColor: theme.softBg,
+                color: theme.accent,
+                fontWeight: 'bold',
+                fontSize: '13px',
+                cursor: 'pointer',
+              }}
+            >
+              <ImagePlus size={18} /> เพิ่มรูปภาพกิจกรรม (เลือกได้หลายรูป)
+              <input type="file" accept="image/*" multiple onChange={handleActivityImagesUpload} style={{ display: 'none' }} />
+            </label>
+
+            {images.length > 0 && (
+              <button
+                type="button"
+                onClick={handleAutoArrange}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  padding: '9px 10px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: theme.accent,
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                }}
+              >
+                <Wand2 size={15} /> จัดเรียงอัตโนมัติ (ขนาดเท่ากัน & สมมาตร)
+              </button>
+            )}
+
+            {images.map((rawImg, idx) => {
+              const isSelected = selectedImgId === rawImg.id
+              return (
+                <div
+                  key={rawImg.id}
+                  style={{
+                    border: isSelected ? `2px solid ${theme.accent}` : '1px solid #e2e8f0',
+                    backgroundColor: isSelected ? theme.softBg : '#f8fafc',
+                    borderRadius: '10px',
+                    padding: '8px 10px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    fontSize: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                    <img src={rawImg.url} alt="" style={{ width: '36px', height: '36px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />
+                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      #{idx + 1}: {rawImg.name}
+                    </strong>
+                  </div>
+                  <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedImgId(rawImg.id)}
+                      style={{ background: isSelected ? theme.accent : '#fff', color: isSelected ? '#fff' : theme.accent, border: `1px solid ${theme.accent}`, borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', fontSize: '11.5px', fontWeight: 'bold' }}
+                    >
+                      ปรับแต่ง
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImages(prev => prev.filter(i => i.id !== rawImg.id))
+                        if (selectedImgId === rawImg.id) setSelectedImgId(null)
+                      }}
+                      style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '4px 6px', cursor: 'pointer' }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
           </div>
 
           {/* ปรับขนาดตัวอักษร */}
@@ -917,114 +1003,6 @@ export function OnePagePRPage() {
             </label>
           </div>
 
-          {/* รูปภาพกิจกรรม + ปรับตำแหน่ง/ขนาด/แสง/สี */}
-          <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม (ตำแหน่ง / ขนาด / แสงสี)
-            </h2>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                padding: '10px',
-                borderRadius: '10px',
-                border: `2px dashed ${theme.accent}`,
-                backgroundColor: theme.softBg,
-                color: theme.accent,
-                fontWeight: 'bold',
-                fontSize: '13px',
-                cursor: 'pointer',
-              }}
-            >
-              <ImagePlus size={18} /> เพิ่มรูปภาพกิจกรรม (เลือกได้หลายรูป)
-              <input type="file" accept="image/*" multiple onChange={handleActivityImagesUpload} style={{ display: 'none' }} />
-            </label>
-
-            {images.map((rawImg, idx) => {
-              const img = normalizeImage(rawImg, idx)
-              const isSelected = selectedImgId === img.id
-              return (
-                <div
-                  key={img.id}
-                  onClick={() => setSelectedImgId(img.id)}
-                  style={{
-                    border: isSelected ? `2px solid ${theme.accent}` : '1px solid #e2e8f0',
-                    backgroundColor: isSelected ? theme.softBg : '#f8fafc',
-                    borderRadius: '10px',
-                    padding: '10px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                    fontSize: '12px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                      <img src={img.url} alt="" style={{ width: '34px', height: '34px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />
-                      <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        รูป #{idx + 1}: {img.name}
-                      </strong>
-                    </div>
-                    <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        title="รีเซ็ตแสงสี"
-                        onClick={e => {
-                          e.stopPropagation()
-                          updateImage(img.id, { brightness: 100, contrast: 100, saturate: 100 })
-                        }}
-                        style={{ background: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '3px 6px', cursor: 'pointer' }}
-                      >
-                        <RotateCcw size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.stopPropagation()
-                          setImages(prev => prev.filter(i => i.id !== img.id))
-                          if (selectedImgId === img.id) setSelectedImgId(null)
-                        }}
-                        style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '3px 6px', cursor: 'pointer' }}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <label>
-                    แนวนอน (X): {img.x}%
-                    <input type="range" min={0} max={100} value={img.x} onChange={e => updateImage(img.id, { x: Number(e.target.value) })} style={{ width: '100%' }} />
-                  </label>
-                  <label>
-                    แนวตั้ง (Y): {img.y}%
-                    <input type="range" min={0} max={100} value={img.y} onChange={e => updateImage(img.id, { y: Number(e.target.value) })} style={{ width: '100%' }} />
-                  </label>
-                  <label>
-                    ขนาด (Scale): {img.scale}%
-                    <input type="range" min={15} max={100} value={img.scale} onChange={e => updateImage(img.id, { scale: Number(e.target.value) })} style={{ width: '100%' }} />
-                  </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '2px' }}>
-                    <label style={{ fontSize: '11px' }}>
-                      แสง {img.brightness}%
-                      <input type="range" min={50} max={160} value={img.brightness} onChange={e => updateImage(img.id, { brightness: Number(e.target.value) })} style={{ width: '100%' }} />
-                    </label>
-                    <label style={{ fontSize: '11px' }}>
-                      คมชัด {img.contrast}%
-                      <input type="range" min={50} max={160} value={img.contrast} onChange={e => updateImage(img.id, { contrast: Number(e.target.value) })} style={{ width: '100%' }} />
-                    </label>
-                    <label style={{ fontSize: '11px' }}>
-                      สีสด {img.saturate}%
-                      <input type="range" min={0} max={200} value={img.saturate} onChange={e => updateImage(img.id, { saturate: Number(e.target.value) })} style={{ width: '100%' }} />
-                    </label>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
           {/* โลโก้และผู้บังคับบัญชา */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1035,16 +1013,7 @@ export function OnePagePRPage() {
               <button
                 type="button"
                 onClick={() => handleLoadExecFromHistory(savedList[0])}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  border: `1px solid ${theme.accent}`,
-                  backgroundColor: theme.softBg,
-                  color: theme.accent,
-                  fontSize: '12.5px',
-                  fontWeight: 'bold',
-                  cursor: 'pointer',
-                }}
+                style={{ padding: '8px 10px', borderRadius: '8px', border: `1px solid ${theme.accent}`, backgroundColor: theme.softBg, color: theme.accent, fontSize: '12.5px', fontWeight: 'bold', cursor: 'pointer' }}
               >
                 ดึงโลโก้และรูปผู้บังคับบัญชาจากใบล่าสุด
               </button>
@@ -1154,7 +1123,6 @@ export function OnePagePRPage() {
             position: 'relative',
           }}
         >
-          {/* Layer ภาพพื้นหลัง */}
           {bgLayers.map(layer => (
             <img
               key={layer.id}
@@ -1260,6 +1228,89 @@ export function OnePagePRPage() {
           </div>
         </div>
       </div>
+
+      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (ลอยอยู่มุมขวาล่าง ไม่บังกระดาษ A4) */}
+      {selectedImgId && (() => {
+        const idx = images.findIndex(i => i.id === selectedImgId)
+        if (idx === -1) return null
+        const img = normalizeImage(images[idx], idx)
+        return (
+          <div
+            className="no-print"
+            style={{
+              position: 'fixed',
+              right: '24px',
+              bottom: '24px',
+              width: '300px',
+              backgroundColor: '#ffffff',
+              border: `2px solid ${theme.accent}`,
+              borderRadius: '14px',
+              padding: '14px',
+              boxShadow: '0 14px 36px rgba(15,23,42,0.28)',
+              zIndex: 1000,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              fontSize: '12.5px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ color: theme.accent }}>ปรับแต่งรูปที่ #{idx + 1}</strong>
+              <button
+                type="button"
+                onClick={() => updateImage(img.id, { brightness: 100, contrast: 100, saturate: 100 })}
+                style={{ fontSize: '11px', padding: '3px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <RotateCcw size={12} /> รีเซ็ตสี
+              </button>
+            </div>
+
+            <label>แนวนอน (X): {img.x}%
+              <input type="range" min={0} max={100} value={img.x} onChange={e => updateImage(img.id, { x: Number(e.target.value) })} style={{ width: '100%' }} />
+            </label>
+            <label>แนวตั้ง (Y): {img.y}%
+              <input type="range" min={0} max={100} value={img.y} onChange={e => updateImage(img.id, { y: Number(e.target.value) })} style={{ width: '100%' }} />
+            </label>
+            <label>ขนาด: {img.scale}%
+              <input type="range" min={15} max={100} value={img.scale} onChange={e => updateImage(img.id, { scale: Number(e.target.value) })} style={{ width: '100%' }} />
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+              <label style={{ fontSize: '11px' }}>แสง {img.brightness}%
+                <input type="range" min={50} max={160} value={img.brightness} onChange={e => updateImage(img.id, { brightness: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '11px' }}>คมชัด {img.contrast}%
+                <input type="range" min={50} max={160} value={img.contrast} onChange={e => updateImage(img.id, { contrast: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '11px' }}>สีสด {img.saturate}%
+                <input type="range" min={0} max={200} value={img.saturate} onChange={e => updateImage(img.id, { saturate: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setImages(prev => prev.filter(i => i.id !== img.id))
+                  setSelectedImgId(null)
+                }}
+                style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+              >
+                ลบรูป
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedImgId(null)
+                  notify('บันทึกค่าการปรับแต่งรูปภาพเรียบร้อยแล้ว')
+                }}
+                style={{ flex: 1, padding: '7px 10px', borderRadius: '8px', border: 'none', backgroundColor: '#059669', color: '#ffffff', fontSize: '12.5px', fontWeight: 'bold', cursor: 'pointer' }}
+              >
+                บันทึกและปิด
+              </button>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }
