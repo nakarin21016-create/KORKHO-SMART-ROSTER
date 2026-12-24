@@ -3,7 +3,8 @@ import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
   FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download,
   Layers, Type, SlidersHorizontal, RotateCcw, Wand2, CheckSquare,
-  ArrowUpToLine, ArrowDownToLine, ArrowUp, ArrowDown
+  ArrowUpToLine, ArrowDownToLine, ArrowUp, ArrowDown,
+  Newspaper, Orbit, Disc3, Images, Grid3X3
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -68,6 +69,7 @@ const THEMES: ThemePreset[] = [
 ]
 
 type ShadowStyle = 'none' | 'soft' | 'deep'
+type LayoutPresetId = 'magazine' | 'spiral' | 'orbit' | 'polaroid' | 'grid'
 
 interface UploadedImage {
   id: string
@@ -76,6 +78,7 @@ interface UploadedImage {
   x?: number
   y?: number
   scale?: number
+  rotate?: number
   brightness?: number
   contrast?: number
   saturate?: number
@@ -373,6 +376,7 @@ export function OnePagePRPage() {
           x: 20 + col * 30,
           y: 28 + row * 44,
           scale: 26,
+          rotate: 0,
           brightness: 100,
           contrast: 100,
           saturate: 100,
@@ -402,6 +406,7 @@ export function OnePagePRPage() {
       x: img.x ?? 20 + col * 30,
       y: img.y ?? 28 + row * 44,
       scale: img.scale ?? 26,
+      rotate: img.rotate ?? 0,
       brightness: img.brightness ?? 100,
       contrast: img.contrast ?? 100,
       saturate: img.saturate ?? 100,
@@ -481,7 +486,121 @@ export function OnePagePRPage() {
     notify('ยกเลิกการแก้ไขและคืนค่าเดิมแล้ว')
   }
 
-  // โหมดที่ 1: ปรับขนาดให้เท่ากันหมดแล้วจัดเรียงสมมาตรพร้อมเว้นช่องไฟ
+  // เทมเพลตการจัดเรียงอัตโนมัติ 5 รูปแบบ
+  function applyLayoutPreset(preset: LayoutPresetId) {
+    if (images.length === 0) return
+    const n = images.length
+
+    if (preset === 'magazine') {
+      setLayoutStyle('rounded')
+      const subCount = Math.max(1, n - 1)
+      const arranged = images.map((img, idx) => {
+        if (n === 1) {
+          return { ...img, x: 50, y: 50, scale: 68, rotate: 0, borderWidth: 4, borderColor: '#ffffff', borderRadius: 14, shadow: 'soft' as ShadowStyle }
+        }
+        if (idx === 0) {
+          return { ...img, x: 50, y: 31, scale: 60, rotate: 0, borderWidth: 4, borderColor: '#ffffff', borderRadius: 14, shadow: 'soft' as ShadowStyle }
+        }
+        const subIdx = idx - 1
+        const cols = Math.min(subCount, 4)
+        const rows = Math.ceil(subCount / cols)
+        const r = Math.floor(subIdx / cols)
+        const c = subIdx % cols
+        const itemsInRow = r === rows - 1 ? subCount - r * cols : cols
+        const padX = 8
+        const stepX = itemsInRow === 1 ? 0 : (100 - padX * 2) / itemsInRow
+        const x = itemsInRow === 1 ? 50 : padX + stepX * (c + 0.5)
+        const y = rows === 1 ? 77 : 68 + r * 20
+        const scale = cols === 1 ? 38 : cols === 2 ? 32 : cols === 3 ? 25 : 20
+        return { ...img, x: Math.round(x), y: Math.round(y), scale, rotate: 0, borderWidth: 4, borderColor: '#ffffff', borderRadius: 12, shadow: 'soft' as ShadowStyle }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "นิตยสาร (Magazine Hero)" แล้ว')
+      return
+    }
+
+    if (preset === 'spiral') {
+      setLayoutStyle('hexagon')
+      const arranged = images.map((img, idx) => {
+        if (idx === 0) {
+          return { ...img, x: 50, y: 48, scale: n <= 3 ? 42 : 34, rotate: 0, borderWidth: 5, borderColor: '#ffffff', shadow: 'deep' as ShadowStyle }
+        }
+        const angle = idx * 1.18
+        const radiusX = 16 + (idx / Math.max(1, n - 1)) * 22
+        const radiusY = 18 + (idx / Math.max(1, n - 1)) * 23
+        const x = Math.max(15, Math.min(85, 50 + Math.cos(angle) * radiusX))
+        const y = Math.max(16, Math.min(84, 48 + Math.sin(angle) * radiusY))
+        const scale = Math.max(19, 30 - idx * 1.4)
+        return { ...img, x: Math.round(x), y: Math.round(y), scale: Math.round(scale), rotate: 0, borderWidth: 5, borderColor: '#ffffff', shadow: 'deep' as ShadowStyle }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "วนก้นหอย (Spiral)" แล้ว')
+      return
+    }
+
+    if (preset === 'orbit') {
+      setLayoutStyle('hexagon')
+      const arranged = images.map((img, idx) => {
+        if (n === 1) {
+          return { ...img, x: 50, y: 50, scale: 54, rotate: 0, borderWidth: 5, borderColor: '#ffffff', shadow: 'deep' as ShadowStyle }
+        }
+        if (idx === 0) {
+          return { ...img, x: 50, y: 50, scale: n <= 5 ? 36 : 31, rotate: 0, borderWidth: 6, borderColor: '#ffffff', shadow: 'deep' as ShadowStyle }
+        }
+        const ringCount = n - 1
+        const angle = ((idx - 1) / ringCount) * Math.PI * 2 - Math.PI / 2
+        const rx = ringCount <= 4 ? 30 : 34
+        const ry = ringCount <= 4 ? 29 : 33
+        const x = 50 + Math.cos(angle) * rx
+        const y = 50 + Math.sin(angle) * ry
+        const scale = ringCount <= 4 ? 26 : ringCount <= 6 ? 23 : 20
+        return { ...img, x: Math.round(x), y: Math.round(y), scale, rotate: 0, borderWidth: 4, borderColor: '#ffffff', shadow: 'soft' as ShadowStyle }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "โฟกัสกลาง ล้อมวง (Orbit)" แล้ว')
+      return
+    }
+
+    if (preset === 'polaroid') {
+      setLayoutStyle('rounded')
+      const cols = n === 1 ? 1 : n <= 4 ? 2 : 3
+      const rows = Math.ceil(n / cols)
+      const tiltPattern = [-6, 5, -4, 7, -5, 4, -7, 6]
+      const arranged = images.map((img, idx) => {
+        const r = Math.floor(idx / cols)
+        const c = idx % cols
+        const itemsInRow = r === rows - 1 ? n - r * cols : cols
+        const padX = 12
+        const padY = 12
+        const stepX = itemsInRow === 1 ? 0 : (100 - padX * 2) / itemsInRow
+        const stepY = rows === 1 ? 0 : (100 - padY * 2) / rows
+        const jitterX = (idx % 2 === 0 ? -1 : 1) * 2
+        const jitterY = (idx % 3 === 0 ? -1 : 1) * 2
+        const x = Math.max(16, Math.min(84, (itemsInRow === 1 ? 50 : padX + stepX * (c + 0.5)) + jitterX))
+        const y = Math.max(18, Math.min(82, (rows === 1 ? 50 : padY + stepY * (r + 0.5)) + jitterY))
+        const scale = cols === 1 ? 52 : cols === 2 ? 36 : 29
+        const rotate = tiltPattern[idx % tiltPattern.length]
+        return {
+          ...img,
+          x: Math.round(x),
+          y: Math.round(y),
+          scale,
+          rotate,
+          borderWidth: 8,
+          borderColor: '#ffffff',
+          borderRadius: 6,
+          shadow: 'deep' as ShadowStyle,
+        }
+      })
+      setImages(arranged)
+      notify('จัดเรียงแบบ "โพลารอยด์ (Polaroid)" พร้อมเอียงรูปเบาๆ แล้ว')
+      return
+    }
+
+    handleAutoArrange()
+  }
+
+  // โหมดสมมาตร: ปรับขนาดให้เท่ากันหมดแล้วจัดเรียงสมมาตรพร้อมเว้นช่องไฟ
   function handleAutoArrange() {
     if (images.length === 0) return
     const n = images.length
@@ -514,6 +633,7 @@ export function OnePagePRPage() {
         x: Math.round(x),
         y: Math.round(y),
         scale,
+        rotate: 0,
       }
     })
 
@@ -521,7 +641,7 @@ export function OnePagePRPage() {
     notify(`จัดเรียงรูปภาพ ${n} รูปให้ขนาดเท่ากันและสมมาตรแล้ว`)
   }
 
-  // โหมดที่ 2: คงขนาดแต่ละรูปตามที่ผู้ใช้ปรับไว้ แล้วจัดวางอัตโนมัติแบบอิสระไม่ให้ทับซ้อนกัน
+  // โหมดคงขนาดเดิม: คงขนาดแต่ละรูปตามที่ผู้ใช้ปรับไว้ แล้วจัดวางอัตโนมัติไม่ให้ทับซ้อนกัน
   function handleSmartArrangeKeepSize() {
     if (images.length === 0) return
     const container = galleryRef.current
@@ -812,7 +932,7 @@ export function OnePagePRPage() {
           <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
           <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
-            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งขอบ โค้งมน เงา แสง สี ขนาด และ Layer
+            อัปโหลดรูปภาพทางด้านซ้าย แล้วเลือกเทมเพลตจัดเรียงอัตโนมัติ หรือคลิกซ้ายค้างเพื่อลากวางอิสระ
           </div>
         </div>
       )
@@ -850,7 +970,7 @@ export function OnePagePRPage() {
                 top: `${img.y}%`,
                 width: `${img.scale}%`,
                 aspectRatio: isHex ? '1.12 / 1' : '4 / 3',
-                transform: 'translate(-50%, -50%)',
+                transform: `translate(-50%, -50%) rotate(${img.rotate}deg)`,
                 filter: getShadowFilter(img.shadow, isSelected),
                 cursor: isDragging ? 'grabbing' : 'grab',
                 zIndex: isDragging ? 50 : isSelected ? 20 : idx + 1,
@@ -924,7 +1044,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพอิสระ ปรับขอบ/ความโค้งมน/เงา/Layer เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพอิสระ เลือกเทมเพลตจัดเรียงอัตโนมัติ 5 แบบ ปรับขอบ/โค้งมน/เอียง/เงา/Layer โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1128,7 +1248,7 @@ export function OnePagePRPage() {
             <input type="text" value={footerNote} onChange={e => setFooterNote(e.target.value)} placeholder="ข้อมูลติดต่อส่วนท้าย" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
           </div>
 
-          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + จัดเรียงอัตโนมัติ 2 โหมด) */}
+          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + เทมเพลตจัดเรียง 5 แบบ + คงขนาดเดิม) */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม ({images.length} รูป)
@@ -1154,10 +1274,10 @@ export function OnePagePRPage() {
             </label>
 
             {images.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <button
                   type="button"
-                  onClick={handleAutoArrange}
+                  onClick={handleSmartArrangeKeepSize}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1173,28 +1293,66 @@ export function OnePagePRPage() {
                     cursor: 'pointer',
                   }}
                 >
-                  <Wand2 size={15} /> จัดเรียงอัตโนมัติ (ขนาดเท่ากัน & สมมาตร)
+                  <Wand2 size={15} /> จัดวางอัตโนมัติ (คงขนาดเดิม / ไม่ซ้อนทับ)
                 </button>
-                <button
-                  type="button"
-                  onClick={handleSmartArrangeKeepSize}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    padding: '9px 10px',
-                    borderRadius: '8px',
-                    border: `1.5px solid ${theme.accent}`,
-                    backgroundColor: theme.softBg,
-                    color: theme.accent,
-                    fontSize: '12.5px',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <LayoutGrid size={15} /> จัดวางอัตโนมัติ (คงขนาดเดิม / ไม่ซ้อนทับ)
-                </button>
+
+                {/* ปุ่มเลือกเทมเพลต 5 รูปแบบ */}
+                <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ fontSize: '11.5px', fontWeight: 'bold', color: '#334155' }}>
+                    เลือกเทมเพลตจัดเรียงอัตโนมัติ (ปรับทรง & ขนาดให้ทันที):
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                    {([
+                      { id: 'magazine', label: 'นิตยสาร', Icon: Newspaper },
+                      { id: 'spiral', label: 'วนก้นหอย', Icon: Disc3 },
+                      { id: 'orbit', label: 'โฟกัสกลาง', Icon: Orbit },
+                      { id: 'polaroid', label: 'โพลารอยด์', Icon: Images },
+                    ] as const).map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => applyLayoutPreset(id)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px',
+                          padding: '7px 6px',
+                          borderRadius: '7px',
+                          border: `1px solid ${theme.accent}`,
+                          backgroundColor: '#ffffff',
+                          color: theme.accent,
+                          fontSize: '12px',
+                          fontWeight: 'bold',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Icon size={14} /> {label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => applyLayoutPreset('grid')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                      padding: '7px 6px',
+                      borderRadius: '7px',
+                      border: `1px solid ${theme.accent}`,
+                      backgroundColor: theme.softBg,
+                      color: theme.accent,
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Grid3X3 size={14} /> สมมาตร (ขนาดเท่ากัน & เว้นช่องไฟเป๊ะ)
+                  </button>
+                </div>
+
                 {images.length > 1 && (
                   <button
                     type="button"
@@ -1524,7 +1682,7 @@ export function OnePagePRPage() {
         </div>
       </div>
 
-      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + ขอบ ความโค้งมน เงา และ Layer) */}
+      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + เอียง ขอบ ความโค้งมน เงา และ Layer) */}
       {selectedImgIds.length > 0 && (() => {
         const firstIdx = images.findIndex(i => i.id === selectedImgIds[0])
         if (firstIdx === -1) return null
@@ -1566,10 +1724,10 @@ export function OnePagePRPage() {
               </strong>
               <button
                 type="button"
-                onClick={() => updateSelectedImages({ brightness: 100, contrast: 100, saturate: 100 })}
+                onClick={() => updateSelectedImages({ brightness: 100, contrast: 100, saturate: 100, rotate: 0 })}
                 style={{ fontSize: '11px', padding: '3px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
               >
-                <RotateCcw size={12} /> รีเซ็ตสี
+                <RotateCcw size={12} /> รีเซ็ตสี/มุม
               </button>
             </div>
 
@@ -1586,6 +1744,10 @@ export function OnePagePRPage() {
 
             <label>ขนาด{isMulti ? ' (ทุกรูปที่เลือก)' : ''}: {sample.scale}%
               <input type="range" min={15} max={100} value={sample.scale} onChange={e => updateSelectedImages({ scale: Number(e.target.value) })} style={{ width: '100%' }} />
+            </label>
+
+            <label>มุมเอียง (Rotate): <strong>{sample.rotate}°</strong>
+              <input type="range" min={-45} max={45} value={sample.rotate} onChange={e => updateSelectedImages({ rotate: Number(e.target.value) })} style={{ width: '100%' }} />
             </label>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
@@ -1774,7 +1936,7 @@ export function OnePagePRPage() {
 
             {isMulti && (
               <div style={{ fontSize: '11px', color: '#64748b' }}>
-                * เมื่อปรับขนาด แสง สี ขอบ โค้งมน หรือเงา จะเปลี่ยนพร้อมกันทั้ง {selectedImgIds.length} รูปทันที
+                * เมื่อปรับขนาด มุมเอียง แสง สี ขอบ โค้งมน หรือเงา จะเปลี่ยนพร้อมกันทั้ง {selectedImgIds.length} รูปทันที
               </div>
             )}
 
