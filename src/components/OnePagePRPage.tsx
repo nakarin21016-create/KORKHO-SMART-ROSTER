@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ChangeEvent } from 'react'
+import { useState, useEffect, useRef, type ChangeEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
   FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download,
@@ -160,6 +160,16 @@ export function OnePagePRPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   const canvasRef = useRef<HTMLDivElement>(null)
+  const galleryRef = useRef<HTMLDivElement>(null)
+  const dragStateRef = useRef<{
+    id: string
+    startX: number
+    startY: number
+    origX: number
+    origY: number
+    moved: boolean
+  } | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
   const [downloadingImg, setDownloadingImg] = useState(false)
 
   const [badgeText, setBadgeText] = useState('ประชาสัมพันธ์')
@@ -432,19 +442,18 @@ export function OnePagePRPage() {
     notify('ยกเลิกการแก้ไขและคืนค่าเดิมแล้ว')
   }
 
+  // โหมดที่ 1: ปรับขนาดให้เท่ากันหมดแล้วจัดเรียงสมมาตรพร้อมเว้นช่องไฟ
   function handleAutoArrange() {
     if (images.length === 0) return
     const n = images.length
     const cols = n === 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4
     const rows = Math.ceil(n / cols)
 
-    // ลดขนาดรูปลงเล็กน้อยเพื่อให้มีช่องไฟ (Gap) ระหว่างรูปสวยงาม ไม่ติดกัน
     const scale =
       cols === 1 ? 54 :
       cols === 2 ? (rows === 1 ? 40 : 31) :
       cols === 3 ? (rows <= 2 ? 26 : 21) : 18
 
-    // เว้นระยะขอบซ้าย-ขวา (padX) และบน-ล่าง (padY) เป็นเปอร์เซ็นต์
     const padX = 6
     const padY = 6
     const usableW = 100 - padX * 2
@@ -470,7 +479,123 @@ export function OnePagePRPage() {
     })
 
     setImages(arranged)
-    notify(`จัดเรียงรูปภาพ ${n} รูปพร้อมเว้นระยะห่างเรียบร้อยแล้ว`)
+    notify(`จัดเรียงรูปภาพ ${n} รูปให้ขนาดเท่ากันและสมมาตรแล้ว`)
+  }
+
+  // โหมดที่ 2: คงขนาดแต่ละรูปตามที่ผู้ใช้ปรับไว้ แล้วจัดวางอัตโนมัติแบบอิสระไม่ให้ทับซ้อนกัน
+  function handleSmartArrangeKeepSize() {
+    if (images.length === 0) return
+    const container = galleryRef.current
+    const cw = container?.clientWidth || 754
+    const ch = container?.clientHeight || 470
+    const isHex = layoutStyle === 'hexagon'
+    const aspect = isHex ? 1.12 : 4 / 3
+
+    // เรียงจากรูปใหญ่ไปเล็ก เพื่อให้รูปใหญ่ได้ที่เหมาะก่อน แล้วรูปเล็กแทรกช่องว่างได้สวย
+    const sorted = images
+      .map((im, idx) => normalizeImage(im, idx))
+      .sort((a, b) => b.scale - a.scale)
+
+    const placed: Array<{ id: string; x: number; y: number; wPx: number; hPx: number }> = []
+    const gap = 14 // ระยะห่างขั้นต่ำระหว่างรูป (px)
+
+    const results = sorted.map(img => {
+      const wPx = (img.scale / 100) * cw
+      const hPx = wPx / aspect
+      const minX = wPx / 2 + 8
+      const maxX = Math.max(minX, cw - wPx / 2 - 8)
+      const minY = hPx / 2 + 8
+      const maxY = Math.max(minY, ch - hPx / 2 - 8)
+
+      let bestX = cw / 2
+      let bestY = ch / 2
+      let bestScore = Infinity
+
+      const stepX = Math.max(18, Math.round((maxX - minX) / 14))
+      const stepY = Math.max(18, Math.round((maxY - minY) / 10))
+
+      for (let py = minY; py <= maxY; py += stepY) {
+        for (let px = minX; px <= maxX; px += stepX) {
+          let overlapPenalty = 0
+          for (const p of placed) {
+            const dx = Math.abs(px - p.x)
+            const dy = Math.abs(py - p.y)
+            const reqX = (wPx + p.wPx) / 2 + gap
+            const reqY = (hPx + p.hPx) / 2 + gap
+            if (dx < reqX && dy < reqY) {
+              overlapPenalty += (reqX - dx) * (reqY - dy) * 10
+            }
+          }
+          const distCenter = Math.hypot(px - cw / 2, py - ch / 2) * 0.15
+          const score = overlapPenalty + distCenter
+          if (score < bestScore) {
+            bestScore = score
+            bestX = px
+            bestY = py
+          }
+        }
+      }
+
+      placed.push({ id: img.id, x: bestX, y: bestY, wPx, hPx })
+      return {
+        ...img,
+        x: Math.round((bestX / cw) * 100),
+        y: Math.round((bestY / ch) * 100),
+      }
+    })
+
+    const map = new Map(results.map(r => [r.id, r]))
+    setImages(prev => prev.map(im => map.get(im.id) ?? im))
+    notify('จัดวางอัตโนมัติโดยคงขนาดเดิมและไม่ให้ทับซ้อนกันแล้ว')
+  }
+
+  function handleImagePointerDown(e: ReactMouseEvent, img: Required<UploadedImage>) {
+    if (e.button !== 0) return // รับเฉพาะคลิกซ้าย
+    e.preventDefault()
+    dragStateRef.current = {
+      id: img.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: img.x,
+      origY: img.y,
+      moved: false,
+    }
+    setDraggingId(img.id)
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const ds = dragStateRef.current
+      const container = galleryRef.current
+      if (!ds || !container) return
+      const dx = moveEvent.clientX - ds.startX
+      const dy = moveEvent.clientY - ds.startY
+      if (Math.hypot(dx, dy) > 4) ds.moved = true
+
+      const rect = container.getBoundingClientRect()
+      const nextX = Math.max(8, Math.min(92, ds.origX + (dx / rect.width) * 100))
+      const nextY = Math.max(8, Math.min(92, ds.origY + (dy / rect.height) * 100))
+
+      setImages(prev =>
+        prev.map(item =>
+          item.id === ds.id
+            ? { ...item, x: Math.round(nextX), y: Math.round(nextY) }
+            : item
+        )
+      )
+    }
+
+    const onMouseUp = (upEvent: MouseEvent) => {
+      const ds = dragStateRef.current
+      dragStateRef.current = null
+      setDraggingId(null)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+      if (ds && !ds.moved) {
+        openImageEditor(ds.id, upEvent.shiftKey || upEvent.ctrlKey || upEvent.metaKey)
+      }
+    }
+
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
   }
 
   async function handleBgUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -641,7 +766,7 @@ export function OnePagePRPage() {
           <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
           <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
-            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกที่รูป (หรือกด Shift/Ctrl เพื่อเลือกหลายรูป) เพื่อปรับแต่งได้ทันที
+            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งแสง สี ขนาด
           </div>
         </div>
       )
@@ -652,21 +777,24 @@ export function OnePagePRPage() {
 
     return (
       <div
+        ref={galleryRef}
         style={{
           position: 'relative',
           width: '100%',
           height: '100%',
           minHeight: '470px',
+          userSelect: 'none',
         }}
       >
         {images.map((rawImg, idx) => {
           const img = normalizeImage(rawImg, idx)
           const isSelected = selectedImgIds.includes(img.id)
+          const isDragging = draggingId === img.id
           return (
             <div
               key={img.id}
-              onClick={e => openImageEditor(img.id, e.shiftKey || e.ctrlKey || e.metaKey)}
-              title="คลิกเพื่อปรับแต่ง (กด Shift หรือ Ctrl ค้างไว้เพื่อเลือกหลายรูปพร้อมกัน)"
+              onMouseDown={e => handleImagePointerDown(e, img)}
+              title="คลิกซ้ายค้างไว้เพื่อลากย้ายตำแหน่ง | คลิกเพื่อปรับแต่ง (Shift/Ctrl เลือกหลายรูป)"
               style={{
                 position: 'absolute',
                 left: `${img.x}%`,
@@ -681,18 +809,20 @@ export function OnePagePRPage() {
                 padding: isHex ? '4px' : isSelected ? '3px' : '0',
                 boxSizing: 'border-box',
                 boxShadow: isHex ? undefined : '0 4px 12px rgba(0,0,0,0.16)',
-                cursor: 'pointer',
-                zIndex: isSelected ? 20 : idx + 1,
+                cursor: isDragging ? 'grabbing' : 'grab',
+                zIndex: isDragging ? 50 : isSelected ? 20 : idx + 1,
               }}
             >
               <img
                 src={img.url}
                 alt={img.name}
+                draggable={false}
                 style={{
                   width: '100%',
                   height: '100%',
                   objectFit: 'cover',
                   display: 'block',
+                  pointerEvents: 'none',
                   clipPath: isHex ? hexClip : undefined,
                   borderRadius: isHex ? undefined : '10px',
                   filter: `brightness(${img.brightness}%) contrast(${img.contrast}%) saturate(${img.saturate}%)`,
@@ -738,7 +868,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">คลิกเลือกหลายรูปพร้อมกัน (Shift/Ctrl) เพื่อปรับขนาด/แสงสี จัดเรียงสมมาตรเว้นช่องไฟ โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพอิสระ เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -942,7 +1072,7 @@ export function OnePagePRPage() {
             <input type="text" value={footerNote} onChange={e => setFooterNote(e.target.value)} placeholder="ข้อมูลติดต่อส่วนท้าย" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
           </div>
 
-          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + จัดเรียงอัตโนมัติแบบเว้นช่องไฟ) */}
+          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + จัดเรียงอัตโนมัติ 2 โหมด) */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม ({images.length} รูป)
@@ -987,7 +1117,27 @@ export function OnePagePRPage() {
                     cursor: 'pointer',
                   }}
                 >
-                  <Wand2 size={15} /> จัดเรียงอัตโนมัติ (สมมาตร & เว้นช่องไฟ)
+                  <Wand2 size={15} /> จัดเรียงอัตโนมัติ (ขนาดเท่ากัน & สมมาตร)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSmartArrangeKeepSize}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '9px 10px',
+                    borderRadius: '8px',
+                    border: `1.5px solid ${theme.accent}`,
+                    backgroundColor: theme.softBg,
+                    color: theme.accent,
+                    fontSize: '12.5px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <LayoutGrid size={15} /> จัดวางอัตโนมัติ (คงขนาดเดิม / ไม่ซ้อนทับ)
                 </button>
                 {images.length > 1 && (
                   <button
