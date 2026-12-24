@@ -267,18 +267,23 @@ export function OnePagePRPage() {
     if (!canvasRef.current) return
     setDownloadingImg(true)
     try {
+      const a4Width = 794   // ความกว้าง A4 (210mm ที่ 96 DPI)
+      const a4Height = 1123 // ความสูง A4 (297mm ที่ 96 DPI)
       const canvas = await html2canvas(canvasRef.current, {
-        scale: 2,
+        scale: 2, // ได้ไฟล์รูป 1588 × 2246 px (คมชัดสูงระดับงานพิมพ์)
+        width: a4Width,
+        height: a4Height,
+        windowWidth: a4Width,
         useCORS: true,
         backgroundColor: '#ffffff',
       })
       const dataUrl = canvas.toDataURL('image/png')
       const link = document.createElement('a')
       const safeTitle = (title.trim() || 'one-page-pr').replace(/[/\\?%*:|"<>]/g, '-')
-      link.download = `${safeTitle}.png`
+      link.download = `${safeTitle}-A4.png`
       link.href = dataUrl
       link.click()
-      notify('ดาวน์โหลดไฟล์รูปภาพ PNG เรียบร้อยแล้ว')
+      notify('ดาวน์โหลดไฟล์รูปภาพขนาด A4 (PNG) เรียบร้อยแล้ว')
     } catch {
       alert('ไม่สามารถสร้างไฟล์รูปภาพได้ กรุณาลองใหม่อีกครั้ง')
     }
@@ -564,7 +569,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ปรับเปลี่ยนรูปและชื่อผู้บังคับบัญชาได้ จัดรูปภาพอัตโนมัติ แนบภาพพื้นหลังได้หลายไฟล์ พร้อมบันทึกกลับมาแก้ไขได้</p>
+          <p className="text-gray-600">ปรับเปลี่ยนรูปและชื่อผู้บังคับบัญชาได้ จัดรูปภาพอัตโนมัติ แนบภาพพื้นหลังได้หลายไฟล์ โหลด PNG ขนาด A4 พร้อมบันทึกกลับมาแก้ไขได้</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -599,7 +604,7 @@ export function OnePagePRPage() {
             className="btn"
             style={{ display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: '#7c3aed', color: '#ffffff', border: 'none' }}
           >
-            <Download size={17} /> {downloadingImg ? 'กำลังสร้างรูป...' : 'โหลดรูปภาพ'}
+            <Download size={17} /> {downloadingImg ? 'กำลังสร้างรูป A4...' : 'โหลดรูปภาพ (A4)'}
           </button>
           <button
             type="button"
@@ -677,7 +682,7 @@ export function OnePagePRPage() {
       )}
 
       {/* Main Split View */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(330px, 420px) 1fr', gap: '20px', alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(330px, 400px) 1fr', gap: '20px', alignItems: 'start', overflowX: 'auto' }}>
         {/* ซ้าย: ฟอร์มแก้ไข */}
         <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -1033,7 +1038,10 @@ export function OnePagePRPage() {
             border: '1px solid #cbd5e1',
             display: 'flex',
             flexDirection: 'column',
-            minHeight: '960px',
+            width: '794px',        // ล็อกความกว้างเท่ากระดาษ A4 (210mm)
+            minHeight: '1123px',   // ล็อกความสูงเท่ากระดาษ A4 (297mm)
+            aspectRatio: '210 / 297',
+            margin: '0 auto',
             position: 'relative',
           }}
         >
