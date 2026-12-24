@@ -23,6 +23,20 @@ interface ThemePreset {
   softBg: string
 }
 
+interface CustomThemeColors {
+  primary: string
+  secondary: string
+  bannerBg: string
+  mottoBg: string
+}
+
+const DEFAULT_CUSTOM_COLORS: CustomThemeColors = {
+  primary: '#0284c7',
+  secondary: '#0ea5e9',
+  bannerBg: '#0c4a6e',
+  mottoBg: '#facc15',
+}
+
 const THEMES: ThemePreset[] = [
   {
     id: 'korkho',
@@ -166,6 +180,7 @@ interface TextSettings {
   mottoSize: number
   offsets?: Partial<Record<MovableKey, ElementOffset>>
   stickers?: StickerItem[]
+  customColors?: CustomThemeColors
 }
 
 const DEFAULT_TEXT_SETTINGS: TextSettings = {
@@ -263,6 +278,7 @@ export function OnePagePRPage() {
     'โรงพยาบาลส่งเสริมสุขภาพตำบลคอโค ม.1 ต.คอโค อ.เมือง จ.สุรินทร์ 32000   โทร 0619355154   email:phc03100kk@hotmail.com'
   )
   const [selectedThemeId, setSelectedThemeId] = useState('korkho')
+  const [customColors, setCustomColors] = useState<CustomThemeColors>(DEFAULT_CUSTOM_COLORS)
   const [layoutStyle, setLayoutStyle] = useState<'hexagon' | 'rounded'>('hexagon')
   const [textSettings, setTextSettings] = useState<TextSettings>(DEFAULT_TEXT_SETTINGS)
   const [images, setImages] = useState<UploadedImage[]>([])
@@ -280,7 +296,20 @@ export function OnePagePRPage() {
   const [exec2Title, setExec2Title] = useState('ผู้อำนวยการ\nโรงพยาบาลส่งเสริมสุขภาพตำบลคอโค')
   const [exec2Photo, setExec2Photo] = useState('')
 
-  const theme = THEMES.find(t => t.id === selectedThemeId) || THEMES[0]
+  const theme: ThemePreset =
+    selectedThemeId === 'custom'
+      ? {
+          id: 'custom',
+          name: 'กำหนดเอง',
+          headerBg: `linear-gradient(135deg, ${customColors.primary} 0%, ${customColors.secondary} 100%)`,
+          bannerBg: customColors.bannerBg,
+          ribbonBg: `linear-gradient(90deg, ${customColors.primary} 0%, ${customColors.secondary} 100%)`,
+          accent: customColors.primary,
+          mottoBg: customColors.mottoBg,
+          mottoText: '#1e293b',
+          softBg: `${customColors.primary}1a`,
+        }
+      : THEMES.find(t => t.id === selectedThemeId) || THEMES[0]
 
   useEffect(() => {
     try {
@@ -1100,6 +1129,7 @@ export function OnePagePRPage() {
     })
     setLayoutOffsets(mergedTextSettings.offsets || {})
     setStickers(Array.isArray(mergedTextSettings.stickers) ? mergedTextSettings.stickers : [])
+    setCustomColors(mergedTextSettings.customColors || DEFAULT_CUSTOM_COLORS)
     setSelectedStickerId(null)
     const loadedImages = Array.isArray(item.images) ? item.images.map((im, i) => normalizeImage(im, i)) : []
     setImages(loadedImages)
@@ -1142,6 +1172,7 @@ export function OnePagePRPage() {
         ...textSettings,
         offsets: layoutOffsets,
         stickers,
+        customColors,
       },
       images,
       bg_layers: bgLayers,
@@ -1338,7 +1369,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพ & องค์ประกอบได้อิสระ เทมเพลต 9 แบบ ไอคอนตกแต่ง & ปิดหน้าคน (PDPA) โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพ & องค์ประกอบได้อิสระ เทมเพลต 9 แบบ ปรับโทนสีเองได้ ไอคอนตกแต่ง & ปิดหน้าคน (PDPA) โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1535,7 +1566,77 @@ export function OnePagePRPage() {
                     {t.name}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setSelectedThemeId('custom')}
+                  style={{
+                    gridColumn: 'span 2',
+                    padding: '7px 8px',
+                    borderRadius: '8px',
+                    border: selectedThemeId === 'custom' ? `2px solid ${customColors.primary}` : '1px solid #cbd5e1',
+                    backgroundColor: selectedThemeId === 'custom' ? `${customColors.primary}1a` : '#fff',
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    color: selectedThemeId === 'custom' ? customColors.primary : '#334155',
+                  }}
+                >
+                  🎨 กำหนดโทนสีเอง (Custom)
+                </button>
               </div>
+
+              {selectedThemeId === 'custom' && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '8px',
+                    marginTop: '8px',
+                    padding: '10px',
+                    backgroundColor: '#f8fafc',
+                    borderRadius: '8px',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '11.5px',
+                  }}
+                >
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                    สีหลัก
+                    <input
+                      type="color"
+                      value={customColors.primary}
+                      onChange={e => setCustomColors(c => ({ ...c, primary: e.target.value }))}
+                      style={{ width: '28px', height: '24px', border: 'none', padding: 0, background: 'none', cursor: 'pointer' }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                    สีรอง (ไล่เฉด)
+                    <input
+                      type="color"
+                      value={customColors.secondary}
+                      onChange={e => setCustomColors(c => ({ ...c, secondary: e.target.value }))}
+                      style={{ width: '28px', height: '24px', border: 'none', padding: 0, background: 'none', cursor: 'pointer' }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                    พื้นแบนเนอร์
+                    <input
+                      type="color"
+                      value={customColors.bannerBg}
+                      onChange={e => setCustomColors(c => ({ ...c, bannerBg: e.target.value }))}
+                      style={{ width: '28px', height: '24px', border: 'none', padding: 0, background: 'none', cursor: 'pointer' }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+                    ป้ายคติพจน์
+                    <input
+                      type="color"
+                      value={customColors.mottoBg}
+                      onChange={e => setCustomColors(c => ({ ...c, mottoBg: e.target.value }))}
+                      style={{ width: '28px', height: '24px', border: 'none', padding: 0, background: 'none', cursor: 'pointer' }}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: '8px' }}>
