@@ -80,6 +80,7 @@ interface UploadedImage {
   saturate?: number
   borderWidth?: number
   borderColor?: string
+  borderRadius?: number
   shadow?: ShadowStyle
 }
 
@@ -376,6 +377,7 @@ export function OnePagePRPage() {
           saturate: 100,
           borderWidth: 4,
           borderColor: '#ffffff',
+          borderRadius: 12,
           shadow: 'soft',
         })
       } catch {
@@ -404,6 +406,7 @@ export function OnePagePRPage() {
       saturate: img.saturate ?? 100,
       borderWidth: img.borderWidth ?? 4,
       borderColor: img.borderColor ?? theme.accent,
+      borderRadius: img.borderRadius ?? 12,
       shadow: img.shadow ?? 'soft',
     }
   }
@@ -784,7 +787,7 @@ export function OnePagePRPage() {
           <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
           <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
-            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งขอบ เงา แสง สี ขนาด
+            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งขอบ โค้งมน เงา แสง สี ขนาด
           </div>
         </div>
       )
@@ -812,7 +815,6 @@ export function OnePagePRPage() {
           const framePad = isSelected ? Math.max(3, img.borderWidth) : img.borderWidth
 
           return (
-            // ชั้นนอกสำหรับใส่ drop-shadow ให้วิ่งตามทรงหกเหลี่ยมได้โดยไม่โดน clipPath ตัด
             <div
               key={img.id}
               onMouseDown={e => handleImagePointerDown(e, img)}
@@ -834,7 +836,7 @@ export function OnePagePRPage() {
                   width: '100%',
                   height: '100%',
                   clipPath: isHex ? hexClip : undefined,
-                  borderRadius: isHex ? undefined : '12px',
+                  borderRadius: isHex ? undefined : `${img.borderRadius}px`,
                   overflow: 'hidden',
                   backgroundColor: framePad > 0 ? frameColor : 'transparent',
                   padding: `${framePad}px`,
@@ -852,7 +854,7 @@ export function OnePagePRPage() {
                     display: 'block',
                     pointerEvents: 'none',
                     clipPath: isHex ? hexClip : undefined,
-                    borderRadius: isHex ? undefined : `${Math.max(2, 12 - framePad)}px`,
+                    borderRadius: isHex ? undefined : `${Math.max(0, img.borderRadius - framePad)}px`,
                     filter: `brightness(${img.brightness}%) contrast(${img.contrast}%) saturate(${img.saturate}%)`,
                   }}
                 />
@@ -897,7 +899,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพอิสระ ใส่ขอบ/เงา เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพอิสระ ปรับขอบ/ความโค้งมน/เงา เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1497,7 +1499,7 @@ export function OnePagePRPage() {
         </div>
       </div>
 
-      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + ขอบและเงา) */}
+      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + ขอบ ความโค้งมน และเงา) */}
       {selectedImgIds.length > 0 && (() => {
         const firstIdx = images.findIndex(i => i.id === selectedImgIds[0])
         if (firstIdx === -1) return null
@@ -1573,11 +1575,21 @@ export function OnePagePRPage() {
               </label>
             </div>
 
-            {/* ส่วนตั้งค่าขอบและเงา */}
+            {/* ส่วนตั้งค่าขอบ ความโค้งมน และเงา */}
             <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <label>ความหนาขอบ: <strong>{sample.borderWidth}px</strong>
                 <input type="range" min={0} max={10} value={sample.borderWidth} onChange={e => updateSelectedImages({ borderWidth: Number(e.target.value) })} style={{ width: '100%' }} />
               </label>
+
+              {layoutStyle === 'rounded' ? (
+                <label>ความโค้งมนขอบภาพ: <strong>{sample.borderRadius}px</strong>
+                  <input type="range" min={0} max={80} value={sample.borderRadius} onChange={e => updateSelectedImages({ borderRadius: Number(e.target.value) })} style={{ width: '100%' }} />
+                </label>
+              ) : (
+                <div style={{ fontSize: '11px', color: '#64748b' }}>
+                  * สลับเป็นโหมด "กรอบโค้งมน" เพื่อปรับความโค้งมนของขอบภาพได้
+                </div>
+              )}
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                 <span style={{ fontSize: '11.5px', fontWeight: '600', color: '#334155' }}>สีขอบ:</span>
@@ -1643,7 +1655,7 @@ export function OnePagePRPage() {
 
             {isMulti && (
               <div style={{ fontSize: '11px', color: '#64748b' }}>
-                * เมื่อปรับขนาด แสง สี ขอบ หรือเงา จะเปลี่ยนพร้อมกันทั้ง {selectedImgIds.length} รูปทันที
+                * เมื่อปรับขนาด แสง สี ขอบ โค้งมน หรือเงา จะเปลี่ยนพร้อมกันทั้ง {selectedImgIds.length} รูปทันที
               </div>
             )}
 
