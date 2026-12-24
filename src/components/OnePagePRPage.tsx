@@ -66,6 +66,8 @@ const THEMES: ThemePreset[] = [
   },
 ]
 
+type ShadowStyle = 'none' | 'soft' | 'deep'
+
 interface UploadedImage {
   id: string
   url: string
@@ -76,6 +78,9 @@ interface UploadedImage {
   brightness?: number
   contrast?: number
   saturate?: number
+  borderWidth?: number
+  borderColor?: string
+  shadow?: ShadowStyle
 }
 
 interface BgLayer {
@@ -369,6 +374,9 @@ export function OnePagePRPage() {
           brightness: 100,
           contrast: 100,
           saturate: 100,
+          borderWidth: 4,
+          borderColor: '#ffffff',
+          shadow: 'soft',
         })
       } catch {
         // skip
@@ -394,6 +402,9 @@ export function OnePagePRPage() {
       brightness: img.brightness ?? 100,
       contrast: img.contrast ?? 100,
       saturate: img.saturate ?? 100,
+      borderWidth: img.borderWidth ?? 4,
+      borderColor: img.borderColor ?? theme.accent,
+      shadow: img.shadow ?? 'soft',
     }
   }
 
@@ -491,13 +502,12 @@ export function OnePagePRPage() {
     const isHex = layoutStyle === 'hexagon'
     const aspect = isHex ? 1.12 : 4 / 3
 
-    // เรียงจากรูปใหญ่ไปเล็ก เพื่อให้รูปใหญ่ได้ที่เหมาะก่อน แล้วรูปเล็กแทรกช่องว่างได้สวย
     const sorted = images
       .map((im, idx) => normalizeImage(im, idx))
       .sort((a, b) => b.scale - a.scale)
 
     const placed: Array<{ id: string; x: number; y: number; wPx: number; hPx: number }> = []
-    const gap = 14 // ระยะห่างขั้นต่ำระหว่างรูป (px)
+    const gap = 14
 
     const results = sorted.map(img => {
       const wPx = (img.scale / 100) * cw
@@ -550,7 +560,7 @@ export function OnePagePRPage() {
   }
 
   function handleImagePointerDown(e: ReactMouseEvent, img: Required<UploadedImage>) {
-    if (e.button !== 0) return // รับเฉพาะคลิกซ้าย
+    if (e.button !== 0) return
     e.preventDefault()
     dragStateRef.current = {
       id: img.id,
@@ -744,6 +754,14 @@ export function OnePagePRPage() {
     await fetchSavedPRs()
   }
 
+  function getShadowFilter(shadow: ShadowStyle, isSelected: boolean): string | undefined {
+    const parts: string[] = []
+    if (shadow === 'soft') parts.push('drop-shadow(0px 4px 8px rgba(15,23,42,0.22))')
+    if (shadow === 'deep') parts.push('drop-shadow(0px 10px 18px rgba(15,23,42,0.38))')
+    if (isSelected) parts.push('drop-shadow(0px 0px 4px rgba(250,204,21,0.95))')
+    return parts.length > 0 ? parts.join(' ') : undefined
+  }
+
   function renderGallery() {
     if (images.length === 0) {
       return (
@@ -766,7 +784,7 @@ export function OnePagePRPage() {
           <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
           <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
-            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งแสง สี ขนาด
+            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกซ้ายค้างเพื่อลากวางอิสระ หรือคลิกเพื่อปรับแต่งขอบ เงา แสง สี ขนาด
           </div>
         </div>
       )
@@ -790,7 +808,11 @@ export function OnePagePRPage() {
           const img = normalizeImage(rawImg, idx)
           const isSelected = selectedImgIds.includes(img.id)
           const isDragging = draggingId === img.id
+          const frameColor = isSelected ? '#facc15' : img.borderColor
+          const framePad = isSelected ? Math.max(3, img.borderWidth) : img.borderWidth
+
           return (
+            // ชั้นนอกสำหรับใส่ drop-shadow ให้วิ่งตามทรงหกเหลี่ยมได้โดยไม่โดน clipPath ตัด
             <div
               key={img.id}
               onMouseDown={e => handleImagePointerDown(e, img)}
@@ -802,32 +824,39 @@ export function OnePagePRPage() {
                 width: `${img.scale}%`,
                 aspectRatio: isHex ? '1.12 / 1' : '4 / 3',
                 transform: 'translate(-50%, -50%)',
-                clipPath: isHex ? hexClip : undefined,
-                borderRadius: isHex ? undefined : '12px',
-                overflow: 'hidden',
-                backgroundColor: isSelected ? '#facc15' : theme.accent,
-                padding: isHex ? '4px' : isSelected ? '3px' : '0',
-                boxSizing: 'border-box',
-                boxShadow: isHex ? undefined : '0 4px 12px rgba(0,0,0,0.16)',
+                filter: getShadowFilter(img.shadow, isSelected),
                 cursor: isDragging ? 'grabbing' : 'grab',
                 zIndex: isDragging ? 50 : isSelected ? 20 : idx + 1,
               }}
             >
-              <img
-                src={img.url}
-                alt={img.name}
-                draggable={false}
+              <div
                 style={{
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
-                  display: 'block',
-                  pointerEvents: 'none',
                   clipPath: isHex ? hexClip : undefined,
-                  borderRadius: isHex ? undefined : '10px',
-                  filter: `brightness(${img.brightness}%) contrast(${img.contrast}%) saturate(${img.saturate}%)`,
+                  borderRadius: isHex ? undefined : '12px',
+                  overflow: 'hidden',
+                  backgroundColor: framePad > 0 ? frameColor : 'transparent',
+                  padding: `${framePad}px`,
+                  boxSizing: 'border-box',
                 }}
-              />
+              >
+                <img
+                  src={img.url}
+                  alt={img.name}
+                  draggable={false}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                    pointerEvents: 'none',
+                    clipPath: isHex ? hexClip : undefined,
+                    borderRadius: isHex ? undefined : `${Math.max(2, 12 - framePad)}px`,
+                    filter: `brightness(${img.brightness}%) contrast(${img.contrast}%) saturate(${img.saturate}%)`,
+                  }}
+                />
+              </div>
             </div>
           )
         })}
@@ -868,7 +897,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพอิสระ เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพอิสระ ใส่ขอบ/เงา เลือกหลายรูปพร้อมกัน (Shift/Ctrl) จัดเรียงสมมาตรหรือคงขนาดเดิม โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1468,12 +1497,18 @@ export function OnePagePRPage() {
         </div>
       </div>
 
-      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน) */}
+      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน + ขอบและเงา) */}
       {selectedImgIds.length > 0 && (() => {
         const firstIdx = images.findIndex(i => i.id === selectedImgIds[0])
         if (firstIdx === -1) return null
         const sample = normalizeImage(images[firstIdx], firstIdx)
         const isMulti = selectedImgIds.length > 1
+        const presetColors = [
+          { label: 'ขาว', value: '#ffffff' },
+          { label: 'ธีม', value: theme.accent },
+          { label: 'ทอง', value: '#facc15' },
+          { label: 'เข้ม', value: '#1e293b' },
+        ]
         return (
           <div
             className="no-print"
@@ -1481,7 +1516,9 @@ export function OnePagePRPage() {
               position: 'fixed',
               right: '24px',
               bottom: '24px',
-              width: '320px',
+              width: '325px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
               backgroundColor: '#ffffff',
               border: `2px solid ${theme.accent}`,
               borderRadius: '14px',
@@ -1490,7 +1527,7 @@ export function OnePagePRPage() {
               zIndex: 1000,
               display: 'flex',
               flexDirection: 'column',
-              gap: '8px',
+              gap: '9px',
               fontSize: '12.5px',
             }}
           >
@@ -1536,9 +1573,77 @@ export function OnePagePRPage() {
               </label>
             </div>
 
+            {/* ส่วนตั้งค่าขอบและเงา */}
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <label>ความหนาขอบ: <strong>{sample.borderWidth}px</strong>
+                <input type="range" min={0} max={10} value={sample.borderWidth} onChange={e => updateSelectedImages({ borderWidth: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <span style={{ fontSize: '11.5px', fontWeight: '600', color: '#334155' }}>สีขอบ:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  {presetColors.map(c => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      title={c.label}
+                      onClick={() => updateSelectedImages({ borderColor: c.value })}
+                      style={{
+                        width: '22px',
+                        height: '22px',
+                        borderRadius: '50%',
+                        backgroundColor: c.value,
+                        border: sample.borderColor.toLowerCase() === c.value.toLowerCase()
+                          ? '2px solid #0284c7'
+                          : '1px solid #94a3b8',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={sample.borderColor}
+                    onChange={e => updateSelectedImages({ borderColor: e.target.value })}
+                    title="เลือกสีขอบอิสระ"
+                    style={{ width: '24px', height: '24px', border: 'none', padding: 0, cursor: 'pointer', background: 'none' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ fontSize: '11.5px', fontWeight: '600', color: '#334155' }}>เงา:</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '5px' }}>
+                  {([
+                    { id: 'none', label: 'ไม่มีเงา' },
+                    { id: 'soft', label: 'เงานุ่ม' },
+                    { id: 'deep', label: 'เงานูน' },
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateSelectedImages({ shadow: opt.id })}
+                      style={{
+                        padding: '5px 4px',
+                        borderRadius: '6px',
+                        fontSize: '11.5px',
+                        fontWeight: sample.shadow === opt.id ? 'bold' : 'normal',
+                        border: sample.shadow === opt.id ? `2px solid ${theme.accent}` : '1px solid #cbd5e1',
+                        backgroundColor: sample.shadow === opt.id ? theme.softBg : '#f8fafc',
+                        color: sample.shadow === opt.id ? theme.accent : '#334155',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             {isMulti && (
               <div style={{ fontSize: '11px', color: '#64748b' }}>
-                * เมื่อปรับขนาด แสง คมชัด หรือสีสด จะเปลี่ยนพร้อมกันทั้ง {selectedImgIds.length} รูปทันที
+                * เมื่อปรับขนาด แสง สี ขอบ หรือเงา จะเปลี่ยนพร้อมกันทั้ง {selectedImgIds.length} รูปทันที
               </div>
             )}
 
