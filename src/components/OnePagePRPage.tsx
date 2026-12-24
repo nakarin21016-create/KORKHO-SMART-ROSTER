@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
-  FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download, Layers
+  FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download,
+  Layers, Type, SlidersHorizontal, RotateCcw
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -69,16 +70,38 @@ interface UploadedImage {
   id: string
   url: string
   name: string
+  // ตำแหน่งและขนาดแบบอิสระ
+  x?: number          // % แนวนอน (0 - 100)
+  y?: number          // % แนวตั้ง (0 - 100)
+  scale?: number      // % ขนาดความกว้าง (15 - 100)
+  // ปรับแสง สี ความคมชัด
+  brightness?: number // 50 - 160 (%)
+  contrast?: number   // 50 - 160 (%)
+  saturate?: number   // 0 - 200 (%)
 }
 
 interface BgLayer {
   id: string
   url: string
   name: string
-  x: number       // % แนวนอน (0 - 100)
-  y: number       // % แนวตั้ง (0 - 100)
-  scale: number   // % ขนาด (20 - 220)
-  opacity: number // ความโปร่งใส (0.05 - 1)
+  x: number
+  y: number
+  scale: number
+  opacity: number
+}
+
+interface TextSettings {
+  titleSize: number
+  subtitleSize: number
+  detailsSize: number
+  mottoSize: number
+}
+
+const DEFAULT_TEXT_SETTINGS: TextSettings = {
+  titleSize: 26,
+  subtitleSize: 18,
+  detailsSize: 13.5,
+  mottoSize: 15,
 }
 
 interface SavedPRRecord {
@@ -94,6 +117,7 @@ interface SavedPRRecord {
   layout_style: 'hexagon' | 'rounded'
   images: UploadedImage[]
   bg_layers?: BgLayer[]
+  text_settings?: Partial<TextSettings>
   logo_url: string
   exec1_name: string
   exec1_title: string
@@ -153,8 +177,10 @@ export function OnePagePRPage() {
   )
   const [selectedThemeId, setSelectedThemeId] = useState('korkho')
   const [layoutStyle, setLayoutStyle] = useState<'hexagon' | 'rounded'>('hexagon')
+  const [textSettings, setTextSettings] = useState<TextSettings>(DEFAULT_TEXT_SETTINGS)
   const [images, setImages] = useState<UploadedImage[]>([])
   const [bgLayers, setBgLayers] = useState<BgLayer[]>([])
+  const [selectedImgId, setSelectedImgId] = useState<string | null>(null)
 
   const [logoUrl, setLogoUrl] = useState('')
   const [exec1Name, setExec1Name] = useState('นายจรูญ ดวงพร')
@@ -208,7 +234,7 @@ export function OnePagePRPage() {
       }
       localStorage.setItem(EXEC_CACHE_KEY, JSON.stringify(payload))
     } catch {
-      // ignore quota error
+      // ignore
     }
   }
 
@@ -222,8 +248,6 @@ export function OnePagePRPage() {
     if (!error && data) {
       const records = data as SavedPRRecord[]
       setSavedList(records)
-
-      // ดึงโลโก้และรูปผู้บังคับบัญชาจากใบล่าสุดใน Supabase มาใส่ให้อัตโนมัติ (กรณีเครื่องนี้ยังไม่มีรูป)
       const latest = records.find(r => r.logo_url || r.exec1_photo || r.exec2_photo)
       if (latest) {
         setLogoUrl(prev => prev || latest.logo_url || '')
@@ -265,12 +289,15 @@ export function OnePagePRPage() {
 
   async function handleDownloadImage() {
     if (!canvasRef.current) return
+    const prevSelected = selectedImgId
+    setSelectedImgId(null) // ซ่อนกรอบไฮไลต์ตอนบันทึกภาพ
     setDownloadingImg(true)
+    await new Promise(r => setTimeout(r, 60))
     try {
-      const a4Width = 794   // ความกว้าง A4 (210mm ที่ 96 DPI)
-      const a4Height = 1123 // ความสูง A4 (297mm ที่ 96 DPI)
+      const a4Width = 794
+      const a4Height = 1123
       const canvas = await html2canvas(canvasRef.current, {
-        scale: 2, // ได้ไฟล์รูป 1588 × 2246 px (คมชัดสูงระดับงานพิมพ์)
+        scale: 2,
         width: a4Width,
         height: a4Height,
         windowWidth: a4Width,
@@ -287,6 +314,7 @@ export function OnePagePRPage() {
     } catch {
       alert('ไม่สามารถสร้างไฟล์รูปภาพได้ กรุณาลองใหม่อีกครั้ง')
     }
+    setSelectedImgId(prevSelected)
     setDownloadingImg(false)
   }
 
@@ -312,20 +340,50 @@ export function OnePagePRPage() {
     const files = Array.from(e.target.files || [])
     if (files.length === 0) return
     const processed: UploadedImage[] = []
-    for (const file of files) {
+    const baseCount = images.length
+    for (let idx = 0; idx < files.length; idx++) {
+      const file = files[idx]
       try {
         const dataUrl = await compressImageToDataUrl(file, 850, 0.78)
+        const slot = baseCount + idx
+        const col = slot % 3
+        const row = Math.floor(slot / 3) % 2
         processed.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
           url: dataUrl,
           name: file.name,
+          x: 20 + col * 30,
+          y: 28 + row * 44,
+          scale: 31,
+          brightness: 100,
+          contrast: 100,
+          saturate: 100,
         })
       } catch {
         // skip
       }
     }
     setImages(prev => [...prev, ...processed])
+    if (processed.length > 0) setSelectedImgId(processed[processed.length - 1].id)
     e.target.value = ''
+  }
+
+  function updateImage(id: string, patch: Partial<UploadedImage>) {
+    setImages(prev => prev.map(img => (img.id === id ? { ...img, ...patch } : img)))
+  }
+
+  function normalizeImage(img: UploadedImage, idx: number): Required<UploadedImage> {
+    const col = idx % 3
+    const row = Math.floor(idx / 3) % 2
+    return {
+      ...img,
+      x: img.x ?? 20 + col * 30,
+      y: img.y ?? 28 + row * 44,
+      scale: img.scale ?? 31,
+      brightness: img.brightness ?? 100,
+      contrast: img.contrast ?? 100,
+      saturate: img.saturate ?? 100,
+    }
   }
 
   async function handleBgUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -345,7 +403,7 @@ export function OnePagePRPage() {
           opacity: 0.25,
         })
       } catch {
-        // skip invalid file
+        // skip
       }
     }
     setBgLayers(prev => [...prev, ...nextLayers])
@@ -365,6 +423,8 @@ export function OnePagePRPage() {
     setDetails('')
     setImages([])
     setBgLayers([])
+    setSelectedImgId(null)
+    setTextSettings(DEFAULT_TEXT_SETTINGS)
     notify('เริ่มสร้างใบประชาสัมพันธ์ใหม่ (คงข้อมูลผู้บังคับบัญชาเดิมไว้)')
   }
 
@@ -379,7 +439,10 @@ export function OnePagePRPage() {
     setFooterNote(item.footer_note || '')
     setSelectedThemeId(item.theme_id || 'korkho')
     setLayoutStyle(item.layout_style === 'rounded' ? 'rounded' : 'hexagon')
-    setImages(Array.isArray(item.images) ? item.images : [])
+    setTextSettings({ ...DEFAULT_TEXT_SETTINGS, ...(item.text_settings || {}) })
+    const loadedImages = Array.isArray(item.images) ? item.images.map((im, i) => normalizeImage(im, i)) : []
+    setImages(loadedImages)
+    setSelectedImgId(loadedImages[0]?.id || null)
     setBgLayers(Array.isArray(item.bg_layers) ? item.bg_layers : [])
     if (item.logo_url) setLogoUrl(item.logo_url)
     if (item.exec1_name) setExec1Name(item.exec1_name)
@@ -413,6 +476,7 @@ export function OnePagePRPage() {
       footer_note: footerNote,
       theme_id: selectedThemeId,
       layout_style: layoutStyle,
+      text_settings: textSettings,
       images,
       bg_layers: bgLayers,
       logo_url: logoUrl,
@@ -474,15 +538,21 @@ export function OnePagePRPage() {
             border: `2px dashed ${theme.accent}`,
             backgroundColor: theme.softBg,
             borderRadius: '14px',
-            padding: '44px 20px',
+            padding: '80px 20px',
             textAlign: 'center',
             color: theme.accent,
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxSizing: 'border-box',
           }}
         >
-          <ImagePlus size={36} style={{ margin: '0 auto 8px auto', opacity: 0.7 }} />
+          <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
-          <div style={{ fontSize: '12.5px', opacity: 0.85 }}>
-            อัปโหลดรูปภาพทางด้านซ้าย (แนะนำ 4-8 รูป จะจัดทรงหกเหลี่ยมสวยพอดีหน้า A4)
+          <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
+            อัปโหลดรูปภาพทางด้านซ้าย เพื่อปรับขนาด ตำแหน่ง แสง สี และความคมชัดแยกแต่ละรูปได้อย่างอิสระ
           </div>
         </div>
       )
@@ -490,48 +560,57 @@ export function OnePagePRPage() {
 
     const isHex = layoutStyle === 'hexagon'
     const hexClip = 'polygon(25% 2%, 75% 2%, 98% 50%, 75% 98%, 25% 98%, 2% 50%)'
-    const colCount = images.length <= 2 ? images.length : images.length <= 4 ? 2 : 3
 
     return (
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${colCount}, 1fr)`,
-          gap: isHex ? '10px' : '12px',
-          alignItems: 'center',
-          justifyItems: 'center',
-          padding: '4px 0',
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          minHeight: '470px',
         }}
       >
-        {images.map(img => (
-          <div
-            key={img.id}
-            style={{
-              width: '100%',
-              aspectRatio: isHex ? '1.12 / 1' : '4 / 3',
-              clipPath: isHex ? hexClip : undefined,
-              borderRadius: isHex ? undefined : '12px',
-              overflow: 'hidden',
-              backgroundColor: theme.accent,
-              padding: isHex ? '4px' : '0',
-              boxSizing: 'border-box',
-              boxShadow: isHex ? undefined : '0 4px 10px rgba(0,0,0,0.12)',
-            }}
-          >
-            <img
-              src={img.url}
-              alt={img.name}
+        {images.map((rawImg, idx) => {
+          const img = normalizeImage(rawImg, idx)
+          const isSelected = selectedImgId === img.id
+          return (
+            <div
+              key={img.id}
+              onClick={() => setSelectedImgId(img.id)}
               style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                display: 'block',
+                position: 'absolute',
+                left: `${img.x}%`,
+                top: `${img.y}%`,
+                width: `${img.scale}%`,
+                aspectRatio: isHex ? '1.12 / 1' : '4 / 3',
+                transform: 'translate(-50%, -50%)',
                 clipPath: isHex ? hexClip : undefined,
                 borderRadius: isHex ? undefined : '12px',
+                overflow: 'hidden',
+                backgroundColor: isSelected ? '#facc15' : theme.accent,
+                padding: isHex ? '4px' : isSelected ? '3px' : '0',
+                boxSizing: 'border-box',
+                boxShadow: isHex ? undefined : '0 4px 12px rgba(0,0,0,0.16)',
+                cursor: 'pointer',
+                zIndex: isSelected ? 20 : idx + 1,
               }}
-            />
-          </div>
-        ))}
+            >
+              <img
+                src={img.url}
+                alt={img.name}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: 'block',
+                  clipPath: isHex ? hexClip : undefined,
+                  borderRadius: isHex ? undefined : '10px',
+                  filter: `brightness(${img.brightness}%) contrast(${img.contrast}%) saturate(${img.saturate}%)`,
+                }}
+              />
+            </div>
+          )
+        })}
       </div>
     )
   }
@@ -569,7 +648,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ปรับเปลี่ยนรูปและชื่อผู้บังคับบัญชาได้ จัดรูปภาพอัตโนมัติ แนบภาพพื้นหลังได้หลายไฟล์ โหลด PNG ขนาด A4 พร้อมบันทึกกลับมาแก้ไขได้</p>
+          <p className="text-gray-600">ปรับตำแหน่ง/ขนาด/แสง/สีรูปภาพได้อิสระ ปรับขนาดฟอนต์ แนบพื้นหลังหลายไฟล์ โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -682,9 +761,10 @@ export function OnePagePRPage() {
       )}
 
       {/* Main Split View */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(330px, 400px) 1fr', gap: '20px', alignItems: 'start', overflowX: 'auto' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 410px) 1fr', gap: '20px', alignItems: 'start', overflowX: 'auto' }}>
         {/* ซ้าย: ฟอร์มแก้ไข */}
         <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* เนื้อหาและดีไซน์ */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Sparkles size={17} color={theme.accent} /> เนื้อหากิจกรรมและดีไซน์
@@ -798,45 +878,6 @@ export function OnePagePRPage() {
               placeholder="รายละเอียดกิจกรรม"
               style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box', resize: 'vertical', lineHeight: 1.5 }}
             />
-
-            <div>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: `2px dashed ${theme.accent}`,
-                  backgroundColor: theme.softBg,
-                  color: theme.accent,
-                  fontWeight: 'bold',
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                }}
-              >
-                <ImagePlus size={18} /> เพิ่มรูปภาพกิจกรรม (เลือกได้หลายรูป)
-                <input type="file" accept="image/*" multiple onChange={handleActivityImagesUpload} style={{ display: 'none' }} />
-              </label>
-              {images.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
-                  {images.map(img => (
-                    <div key={img.id} style={{ position: 'relative', width: '56px', height: '56px', borderRadius: '8px', overflow: 'hidden', border: '1px solid #cbd5e1' }}>
-                      <img src={img.url} alt={img.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      <button
-                        type="button"
-                        onClick={() => setImages(prev => prev.filter(i => i.id !== img.id))}
-                        style={{ position: 'absolute', top: '2px', right: '2px', backgroundColor: 'rgba(239,68,68,0.9)', color: '#fff', border: 'none', borderRadius: '50%', width: '18px', height: '18px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                      >
-                        <Trash2 size={10} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
             <input
               type="text"
               value={motto}
@@ -853,6 +894,138 @@ export function OnePagePRPage() {
             />
           </div>
 
+          {/* ปรับขนาดตัวอักษร */}
+          <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Type size={17} color={theme.accent} /> ปรับขนาดตัวอักษร
+            </h2>
+            <label style={{ fontSize: '12px' }}>
+              หัวข้อหลัก: <strong>{textSettings.titleSize}px</strong>
+              <input type="range" min={18} max={42} value={textSettings.titleSize} onChange={e => setTextSettings(s => ({ ...s, titleSize: Number(e.target.value) }))} style={{ width: '100%' }} />
+            </label>
+            <label style={{ fontSize: '12px' }}>
+              คำโปรยรอง: <strong>{textSettings.subtitleSize}px</strong>
+              <input type="range" min={12} max={28} value={textSettings.subtitleSize} onChange={e => setTextSettings(s => ({ ...s, subtitleSize: Number(e.target.value) }))} style={{ width: '100%' }} />
+            </label>
+            <label style={{ fontSize: '12px' }}>
+              รายละเอียดกิจกรรม: <strong>{textSettings.detailsSize}px</strong>
+              <input type="range" min={11} max={22} step={0.5} value={textSettings.detailsSize} onChange={e => setTextSettings(s => ({ ...s, detailsSize: Number(e.target.value) }))} style={{ width: '100%' }} />
+            </label>
+            <label style={{ fontSize: '12px' }}>
+              คติพจน์: <strong>{textSettings.mottoSize}px</strong>
+              <input type="range" min={12} max={24} value={textSettings.mottoSize} onChange={e => setTextSettings(s => ({ ...s, mottoSize: Number(e.target.value) }))} style={{ width: '100%' }} />
+            </label>
+          </div>
+
+          {/* รูปภาพกิจกรรม + ปรับตำแหน่ง/ขนาด/แสง/สี */}
+          <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม (ตำแหน่ง / ขนาด / แสงสี)
+            </h2>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '10px',
+                borderRadius: '10px',
+                border: `2px dashed ${theme.accent}`,
+                backgroundColor: theme.softBg,
+                color: theme.accent,
+                fontWeight: 'bold',
+                fontSize: '13px',
+                cursor: 'pointer',
+              }}
+            >
+              <ImagePlus size={18} /> เพิ่มรูปภาพกิจกรรม (เลือกได้หลายรูป)
+              <input type="file" accept="image/*" multiple onChange={handleActivityImagesUpload} style={{ display: 'none' }} />
+            </label>
+
+            {images.map((rawImg, idx) => {
+              const img = normalizeImage(rawImg, idx)
+              const isSelected = selectedImgId === img.id
+              return (
+                <div
+                  key={img.id}
+                  onClick={() => setSelectedImgId(img.id)}
+                  style={{
+                    border: isSelected ? `2px solid ${theme.accent}` : '1px solid #e2e8f0',
+                    backgroundColor: isSelected ? theme.softBg : '#f8fafc',
+                    borderRadius: '10px',
+                    padding: '10px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <img src={img.url} alt="" style={{ width: '34px', height: '34px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />
+                      <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        รูป #{idx + 1}: {img.name}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        title="รีเซ็ตแสงสี"
+                        onClick={e => {
+                          e.stopPropagation()
+                          updateImage(img.id, { brightness: 100, contrast: 100, saturate: 100 })
+                        }}
+                        style={{ background: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '3px 6px', cursor: 'pointer' }}
+                      >
+                        <RotateCcw size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation()
+                          setImages(prev => prev.filter(i => i.id !== img.id))
+                          if (selectedImgId === img.id) setSelectedImgId(null)
+                        }}
+                        style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '3px 6px', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <label>
+                    แนวนอน (X): {img.x}%
+                    <input type="range" min={0} max={100} value={img.x} onChange={e => updateImage(img.id, { x: Number(e.target.value) })} style={{ width: '100%' }} />
+                  </label>
+                  <label>
+                    แนวตั้ง (Y): {img.y}%
+                    <input type="range" min={0} max={100} value={img.y} onChange={e => updateImage(img.id, { y: Number(e.target.value) })} style={{ width: '100%' }} />
+                  </label>
+                  <label>
+                    ขนาด (Scale): {img.scale}%
+                    <input type="range" min={15} max={100} value={img.scale} onChange={e => updateImage(img.id, { scale: Number(e.target.value) })} style={{ width: '100%' }} />
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginTop: '2px' }}>
+                    <label style={{ fontSize: '11px' }}>
+                      แสง {img.brightness}%
+                      <input type="range" min={50} max={160} value={img.brightness} onChange={e => updateImage(img.id, { brightness: Number(e.target.value) })} style={{ width: '100%' }} />
+                    </label>
+                    <label style={{ fontSize: '11px' }}>
+                      คมชัด {img.contrast}%
+                      <input type="range" min={50} max={160} value={img.contrast} onChange={e => updateImage(img.id, { contrast: Number(e.target.value) })} style={{ width: '100%' }} />
+                    </label>
+                    <label style={{ fontSize: '11px' }}>
+                      สีสด {img.saturate}%
+                      <input type="range" min={0} max={200} value={img.saturate} onChange={e => updateImage(img.id, { saturate: Number(e.target.value) })} style={{ width: '100%' }} />
+                    </label>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* โลโก้และผู้บังคับบัญชา */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <UserCog size={17} color={theme.accent} /> โลโก้และผู้บังคับบัญชา (เปลี่ยนได้)
@@ -898,26 +1071,8 @@ export function OnePagePRPage() {
                   <input type="file" accept="image/*" onChange={e => handleSingleImageUpload(e, setExec1Photo, 'exec1Photo')} style={{ display: 'none' }} />
                 </label>
               </div>
-              <input
-                type="text"
-                value={exec1Name}
-                onChange={e => {
-                  setExec1Name(e.target.value)
-                  cacheExecDefaults({ exec1Name: e.target.value })
-                }}
-                placeholder="ชื่อ-สกุล"
-                style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }}
-              />
-              <input
-                type="text"
-                value={exec1Title}
-                onChange={e => {
-                  setExec1Title(e.target.value)
-                  cacheExecDefaults({ exec1Title: e.target.value })
-                }}
-                placeholder="ตำแหน่ง"
-                style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }}
-              />
+              <input type="text" value={exec1Name} onChange={e => { setExec1Name(e.target.value); cacheExecDefaults({ exec1Name: e.target.value }) }} placeholder="ชื่อ-สกุล" style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
+              <input type="text" value={exec1Title} onChange={e => { setExec1Title(e.target.value); cacheExecDefaults({ exec1Title: e.target.value }) }} placeholder="ตำแหน่ง" style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
             </div>
 
             <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -931,30 +1086,12 @@ export function OnePagePRPage() {
                   <input type="file" accept="image/*" onChange={e => handleSingleImageUpload(e, setExec2Photo, 'exec2Photo')} style={{ display: 'none' }} />
                 </label>
               </div>
-              <input
-                type="text"
-                value={exec2Name}
-                onChange={e => {
-                  setExec2Name(e.target.value)
-                  cacheExecDefaults({ exec2Name: e.target.value })
-                }}
-                placeholder="ชื่อ-สกุล"
-                style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }}
-              />
-              <textarea
-                rows={2}
-                value={exec2Title}
-                onChange={e => {
-                  setExec2Title(e.target.value)
-                  cacheExecDefaults({ exec2Title: e.target.value })
-                }}
-                placeholder="ตำแหน่ง"
-                style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box', resize: 'vertical' }}
-              />
+              <input type="text" value={exec2Name} onChange={e => { setExec2Name(e.target.value); cacheExecDefaults({ exec2Name: e.target.value }) }} placeholder="ชื่อ-สกุล" style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
+              <textarea rows={2} value={exec2Title} onChange={e => { setExec2Title(e.target.value); cacheExecDefaults({ exec2Title: e.target.value }) }} placeholder="ตำแหน่ง" style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box', resize: 'vertical' }} />
             </div>
           </div>
 
-          {/* กล่องควบคุมภาพพื้นหลัง (หลายไฟล์) */}
+          {/* ภาพพื้นหลังหลายไฟล์ */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Layers size={17} color={theme.accent} /> ภาพพื้นหลัง (แนบได้หลายไฟล์)
@@ -980,47 +1117,19 @@ export function OnePagePRPage() {
             </label>
 
             {bgLayers.map((layer, idx) => (
-              <div
-                key={layer.id}
-                style={{
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '10px',
-                  padding: '10px',
-                  backgroundColor: '#f8fafc',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                  fontSize: '12px',
-                }}
-              >
+              <div key={layer.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px', backgroundColor: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '220px' }}>
                     พื้นหลัง #{idx + 1}: {layer.name}
                   </strong>
-                  <button
-                    type="button"
-                    onClick={() => setBgLayers(prev => prev.filter(l => l.id !== layer.id))}
-                    style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '3px 7px', cursor: 'pointer' }}
-                  >
+                  <button type="button" onClick={() => setBgLayers(prev => prev.filter(l => l.id !== layer.id))} style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '3px 7px', cursor: 'pointer' }}>
                     <Trash2 size={13} />
                   </button>
                 </div>
-                <label>
-                  แนวนอน (X): {layer.x}%
-                  <input type="range" min={0} max={100} value={layer.x} onChange={e => updateBgLayer(layer.id, { x: Number(e.target.value) })} style={{ width: '100%' }} />
-                </label>
-                <label>
-                  แนวตั้ง (Y): {layer.y}%
-                  <input type="range" min={0} max={100} value={layer.y} onChange={e => updateBgLayer(layer.id, { y: Number(e.target.value) })} style={{ width: '100%' }} />
-                </label>
-                <label>
-                  ขนาด: {layer.scale}%
-                  <input type="range" min={20} max={220} value={layer.scale} onChange={e => updateBgLayer(layer.id, { scale: Number(e.target.value) })} style={{ width: '100%' }} />
-                </label>
-                <label>
-                  ความชัด (Opacity): {Math.round(layer.opacity * 100)}%
-                  <input type="range" min={5} max={100} value={Math.round(layer.opacity * 100)} onChange={e => updateBgLayer(layer.id, { opacity: Number(e.target.value) / 100 })} style={{ width: '100%' }} />
-                </label>
+                <label>แนวนอน (X): {layer.x}%<input type="range" min={0} max={100} value={layer.x} onChange={e => updateBgLayer(layer.id, { x: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                <label>แนวตั้ง (Y): {layer.y}%<input type="range" min={0} max={100} value={layer.y} onChange={e => updateBgLayer(layer.id, { y: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                <label>ขนาด: {layer.scale}%<input type="range" min={20} max={220} value={layer.scale} onChange={e => updateBgLayer(layer.id, { scale: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+                <label>ความชัด (Opacity): {Math.round(layer.opacity * 100)}%<input type="range" min={5} max={100} value={Math.round(layer.opacity * 100)} onChange={e => updateBgLayer(layer.id, { opacity: Number(e.target.value) / 100 })} style={{ width: '100%' }} /></label>
               </div>
             ))}
           </div>
@@ -1038,8 +1147,8 @@ export function OnePagePRPage() {
             border: '1px solid #cbd5e1',
             display: 'flex',
             flexDirection: 'column',
-            width: '794px',        // ล็อกความกว้างเท่ากระดาษ A4 (210mm)
-            minHeight: '1123px',   // ล็อกความสูงเท่ากระดาษ A4 (297mm)
+            width: '794px',
+            minHeight: '1123px',
             aspectRatio: '210 / 297',
             margin: '0 auto',
             position: 'relative',
@@ -1064,7 +1173,6 @@ export function OnePagePRPage() {
             />
           ))}
 
-          {/* เนื้อหาหลักอยู่ด้านบนภาพพื้นหลัง */}
           <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'stretch', background: theme.headerBg, color: '#fff', padding: '14px 20px', gap: '12px' }}>
               <div style={{ width: '88px', height: '88px', borderRadius: '50%', backgroundColor: '#ffffff', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 4px 10px rgba(0,0,0,0.2)' }}>
@@ -1072,9 +1180,7 @@ export function OnePagePRPage() {
                   <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '50%' }} />
                 ) : (
                   <div style={{ fontSize: '10px', textAlign: 'center', color: '#0369a1', fontWeight: 'bold', lineHeight: 1.2 }}>
-                    กระทรวง
-                    <br />
-                    สาธารณสุข
+                    กระทรวง<br />สาธารณสุข
                   </div>
                 )}
               </div>
@@ -1110,11 +1216,11 @@ export function OnePagePRPage() {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '6px 20px 10px 20px' }}>
               <div style={{ flex: 1, background: theme.bannerBg, color: '#ffffff', padding: '18px 24px', borderRadius: '14px', boxShadow: '0 6px 14px rgba(15,23,42,0.2)' }}>
-                <div style={{ fontSize: '26px', fontWeight: '900', color: '#fb923c', textShadow: '0 2px 4px rgba(0,0,0,0.4)', lineHeight: 1.2 }}>
+                <div style={{ fontSize: `${textSettings.titleSize}px`, fontWeight: '900', color: '#fb923c', textShadow: '0 2px 4px rgba(0,0,0,0.4)', lineHeight: 1.2 }}>
                   {title || 'หัวข้อกิจกรรมประชาสัมพันธ์'}
                 </div>
                 {subtitle && (
-                  <div style={{ fontSize: '18px', fontWeight: '700', color: '#fde047', marginTop: '4px' }}>
+                  <div style={{ fontSize: `${textSettings.subtitleSize}px`, fontWeight: '700', color: '#fde047', marginTop: '4px' }}>
                     {subtitle}
                   </div>
                 )}
@@ -1129,19 +1235,19 @@ export function OnePagePRPage() {
               </div>
             </div>
 
-            <div style={{ padding: '6px 24px', flex: 1 }}>
+            <div style={{ padding: '6px 20px', flex: 1 }}>
               {renderGallery()}
             </div>
 
             <div style={{ padding: '12px 24px 8px 24px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ backgroundColor: 'rgba(241,245,249,0.92)', borderLeft: `6px solid ${theme.accent}`, borderRadius: '0 14px 14px 0', padding: '14px 18px', fontSize: '13.5px', lineHeight: 1.65, color: '#0f172a' }}>
-                {eventDate && <div style={{ fontWeight: '800', fontSize: '14.5px', marginBottom: '4px', color: theme.accent }}>{eventDate}</div>}
+              <div style={{ backgroundColor: 'rgba(241,245,249,0.92)', borderLeft: `6px solid ${theme.accent}`, borderRadius: '0 14px 14px 0', padding: '14px 18px', fontSize: `${textSettings.detailsSize}px`, lineHeight: 1.65, color: '#0f172a' }}>
+                {eventDate && <div style={{ fontWeight: '800', fontSize: `${textSettings.detailsSize + 1}px`, marginBottom: '4px', color: theme.accent }}>{eventDate}</div>}
                 <div style={{ whiteSpace: 'pre-wrap' }}>{details}</div>
               </div>
 
               {motto && (
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  <span style={{ backgroundColor: theme.mottoBg, color: theme.mottoText, padding: '4px 26px', borderRadius: '999px', fontSize: '15px', fontWeight: '800', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>
+                  <span style={{ backgroundColor: theme.mottoBg, color: theme.mottoText, padding: '4px 26px', borderRadius: '999px', fontSize: `${textSettings.mottoSize}px`, fontWeight: '800', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>
                     {motto}
                   </span>
                 </div>
