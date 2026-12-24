@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ChangeEvent } from 'react'
 import {
   ImagePlus, Trash2, Printer, Sparkles, Palette, Save, FilePlus2,
   FolderOpen, Clock, UserCog, Upload, Hexagon, LayoutGrid, Download,
-  Layers, Type, SlidersHorizontal, RotateCcw, Wand2
+  Layers, Type, SlidersHorizontal, RotateCcw, Wand2, CheckSquare
 } from 'lucide-react'
 import html2canvas from 'html2canvas'
 import { supabase } from '../lib/supabase'
@@ -178,8 +178,10 @@ export function OnePagePRPage() {
   const [textSettings, setTextSettings] = useState<TextSettings>(DEFAULT_TEXT_SETTINGS)
   const [images, setImages] = useState<UploadedImage[]>([])
   const [bgLayers, setBgLayers] = useState<BgLayer[]>([])
-  const [selectedImgId, setSelectedImgId] = useState<string | null>(null)
-  const [imgSnapshot, setImgSnapshot] = useState<UploadedImage | null>(null)
+
+  // เลือกได้หลายรูปพร้อมกัน + เก็บค่าเดิมสำหรับปุ่มยกเลิก
+  const [selectedImgIds, setSelectedImgIds] = useState<string[]>([])
+  const [imgSnapshots, setImgSnapshots] = useState<UploadedImage[]>([])
 
   const [logoUrl, setLogoUrl] = useState('')
   const [exec1Name, setExec1Name] = useState('นายจรูญ ดวงพร')
@@ -288,8 +290,8 @@ export function OnePagePRPage() {
 
   async function handleDownloadImage() {
     if (!canvasRef.current) return
-    const prevSelected = selectedImgId
-    setSelectedImgId(null)
+    const prevSelected = selectedImgIds
+    setSelectedImgIds([])
     setDownloadingImg(true)
     await new Promise(r => setTimeout(r, 60))
     try {
@@ -313,7 +315,7 @@ export function OnePagePRPage() {
     } catch {
       alert('ไม่สามารถสร้างไฟล์รูปภาพได้ กรุณาลองใหม่อีกครั้ง')
     }
-    setSelectedImgId(prevSelected)
+    setSelectedImgIds(prevSelected)
     setDownloadingImg(false)
   }
 
@@ -353,7 +355,7 @@ export function OnePagePRPage() {
           name: file.name,
           x: 20 + col * 30,
           y: 28 + row * 44,
-          scale: 31,
+          scale: 26,
           brightness: 100,
           contrast: 100,
           saturate: 100,
@@ -364,14 +366,11 @@ export function OnePagePRPage() {
     }
     setImages(prev => [...prev, ...processed])
     if (processed.length > 0) {
-      setImgSnapshot({ ...processed[processed.length - 1] })
-      setSelectedImgId(processed[processed.length - 1].id)
+      const last = processed[processed.length - 1]
+      setImgSnapshots([{ ...last }])
+      setSelectedImgIds([last.id])
     }
     e.target.value = ''
-  }
-
-  function updateImage(id: string, patch: Partial<UploadedImage>) {
-    setImages(prev => prev.map(img => (img.id === id ? { ...img, ...patch } : img)))
   }
 
   function normalizeImage(img: UploadedImage, idx: number): Required<UploadedImage> {
@@ -381,26 +380,55 @@ export function OnePagePRPage() {
       ...img,
       x: img.x ?? 20 + col * 30,
       y: img.y ?? 28 + row * 44,
-      scale: img.scale ?? 31,
+      scale: img.scale ?? 26,
       brightness: img.brightness ?? 100,
       contrast: img.contrast ?? 100,
       saturate: img.saturate ?? 100,
     }
   }
 
-  function openImageEditor(id: string) {
-    const idx = images.findIndex(i => i.id === id)
-    if (idx === -1) return
-    setImgSnapshot({ ...normalizeImage(images[idx], idx) })
-    setSelectedImgId(id)
+  function openImageEditor(id: string, isMulti = false) {
+    setSelectedImgIds(prev => {
+      const next = isMulti
+        ? prev.includes(id)
+          ? prev.filter(x => x !== id)
+          : [...prev, id]
+        : [id]
+
+      setImgSnapshots(oldSnaps => {
+        const map = new Map(oldSnaps.map(s => [s.id, s]))
+        if (!isMulti) map.clear()
+        next.forEach(imgId => {
+          if (!map.has(imgId)) {
+            const idx = images.findIndex(i => i.id === imgId)
+            if (idx !== -1) map.set(imgId, { ...normalizeImage(images[idx], idx) })
+          }
+        })
+        return Array.from(map.values())
+      })
+      return next
+    })
+  }
+
+  function handleSelectAllImages() {
+    const allIds = images.map(i => i.id)
+    setSelectedImgIds(allIds)
+    setImgSnapshots(images.map((im, idx) => ({ ...normalizeImage(im, idx) })))
+  }
+
+  function updateSelectedImages(patch: Partial<UploadedImage>) {
+    setImages(prev =>
+      prev.map(img => (selectedImgIds.includes(img.id) ? { ...img, ...patch } : img))
+    )
   }
 
   function handleCancelImageEdit() {
-    if (imgSnapshot) {
-      setImages(prev => prev.map(img => (img.id === imgSnapshot.id ? imgSnapshot : img)))
+    if (imgSnapshots.length > 0) {
+      const snapMap = new Map(imgSnapshots.map(s => [s.id, s]))
+      setImages(prev => prev.map(img => snapMap.get(img.id) ?? img))
     }
-    setImgSnapshot(null)
-    setSelectedImgId(null)
+    setImgSnapshots([])
+    setSelectedImgIds([])
     notify('ยกเลิกการแก้ไขและคืนค่าเดิมแล้ว')
   }
 
@@ -410,21 +438,28 @@ export function OnePagePRPage() {
     const cols = n === 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4
     const rows = Math.ceil(n / cols)
 
+    // ลดขนาดรูปลงเล็กน้อยเพื่อให้มีช่องไฟ (Gap) ระหว่างรูปสวยงาม ไม่ติดกัน
     const scale =
-      cols === 1 ? 58 :
-      cols === 2 ? (rows === 1 ? 45 : 36) :
-      cols === 3 ? (rows <= 2 ? 30 : 25) : 22
+      cols === 1 ? 54 :
+      cols === 2 ? (rows === 1 ? 40 : 31) :
+      cols === 3 ? (rows <= 2 ? 26 : 21) : 18
+
+    // เว้นระยะขอบซ้าย-ขวา (padX) และบน-ล่าง (padY) เป็นเปอร์เซ็นต์
+    const padX = 6
+    const padY = 6
+    const usableW = 100 - padX * 2
+    const usableH = 100 - padY * 2
 
     const arranged = images.map((img, idx) => {
       const r = Math.floor(idx / cols)
       const c = idx % cols
       const itemsInRow = r === rows - 1 ? n - r * cols : cols
 
-      const colStep = itemsInRow === 1 ? 0 : (100 - 10) / itemsInRow
-      const x = itemsInRow === 1 ? 50 : 5 + colStep * (c + 0.5)
+      const colStep = itemsInRow === 1 ? 0 : usableW / itemsInRow
+      const x = itemsInRow === 1 ? 50 : padX + colStep * (c + 0.5)
 
-      const rowStep = rows === 1 ? 0 : (100 - 10) / rows
-      const y = rows === 1 ? 50 : 5 + rowStep * (r + 0.5)
+      const rowStep = rows === 1 ? 0 : usableH / rows
+      const y = rows === 1 ? 50 : padY + rowStep * (r + 0.5)
 
       return {
         ...img,
@@ -435,7 +470,7 @@ export function OnePagePRPage() {
     })
 
     setImages(arranged)
-    notify(`จัดเรียงรูปภาพ ${n} รูปให้ขนาดเท่ากันและสมมาตรแล้ว`)
+    notify(`จัดเรียงรูปภาพ ${n} รูปพร้อมเว้นระยะห่างเรียบร้อยแล้ว`)
   }
 
   async function handleBgUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -475,8 +510,8 @@ export function OnePagePRPage() {
     setDetails('')
     setImages([])
     setBgLayers([])
-    setSelectedImgId(null)
-    setImgSnapshot(null)
+    setSelectedImgIds([])
+    setImgSnapshots([])
     setTextSettings(DEFAULT_TEXT_SETTINGS)
     notify('เริ่มสร้างใบประชาสัมพันธ์ใหม่ (คงข้อมูลผู้บังคับบัญชาเดิมไว้)')
   }
@@ -495,8 +530,8 @@ export function OnePagePRPage() {
     setTextSettings({ ...DEFAULT_TEXT_SETTINGS, ...(item.text_settings || {}) })
     const loadedImages = Array.isArray(item.images) ? item.images.map((im, i) => normalizeImage(im, i)) : []
     setImages(loadedImages)
-    setSelectedImgId(null)
-    setImgSnapshot(null)
+    setSelectedImgIds([])
+    setImgSnapshots([])
     setBgLayers(Array.isArray(item.bg_layers) ? item.bg_layers : [])
     if (item.logo_url) setLogoUrl(item.logo_url)
     if (item.exec1_name) setExec1Name(item.exec1_name)
@@ -606,7 +641,7 @@ export function OnePagePRPage() {
           <ImagePlus size={40} style={{ marginBottom: '10px', opacity: 0.7 }} />
           <div style={{ fontWeight: 'bold', fontSize: '15px' }}>ยังไม่ได้แนบรูปภาพกิจกรรม</div>
           <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '4px' }}>
-            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกที่รูปเพื่อเปิดหน้าต่างปรับแต่งแสง สี ขนาด และตำแหน่งได้ทันที
+            อัปโหลดรูปภาพทางด้านซ้าย แล้วคลิกที่รูป (หรือกด Shift/Ctrl เพื่อเลือกหลายรูป) เพื่อปรับแต่งได้ทันที
           </div>
         </div>
       )
@@ -626,12 +661,12 @@ export function OnePagePRPage() {
       >
         {images.map((rawImg, idx) => {
           const img = normalizeImage(rawImg, idx)
-          const isSelected = selectedImgId === img.id
+          const isSelected = selectedImgIds.includes(img.id)
           return (
             <div
               key={img.id}
-              onClick={() => openImageEditor(img.id)}
-              title="คลิกเพื่อปรับแต่งรูปภาพ"
+              onClick={e => openImageEditor(img.id, e.shiftKey || e.ctrlKey || e.metaKey)}
+              title="คลิกเพื่อปรับแต่ง (กด Shift หรือ Ctrl ค้างไว้เพื่อเลือกหลายรูปพร้อมกัน)"
               style={{
                 position: 'absolute',
                 left: `${img.x}%`,
@@ -703,7 +738,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">คลิกที่รูปเพื่อเปิดป๊อปอัปปรับตำแหน่ง/ขนาด/แสงสี จัดเรียงสมมาตรอัตโนมัติ โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">คลิกเลือกหลายรูปพร้อมกัน (Shift/Ctrl) เพื่อปรับขนาด/แสงสี จัดเรียงสมมาตรเว้นช่องไฟ โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -907,7 +942,7 @@ export function OnePagePRPage() {
             <input type="text" value={footerNote} onChange={e => setFooterNote(e.target.value)} placeholder="ข้อมูลติดต่อส่วนท้าย" style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', boxSizing: 'border-box' }} />
           </div>
 
-          {/* รูปภาพกิจกรรม (แบบกระชับ + ปุ่มจัดเรียงอัตโนมัติ) */}
+          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + จัดเรียงอัตโนมัติแบบเว้นช่องไฟ) */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม ({images.length} รูป)
@@ -933,30 +968,54 @@ export function OnePagePRPage() {
             </label>
 
             {images.length > 0 && (
-              <button
-                type="button"
-                onClick={handleAutoArrange}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  padding: '9px 10px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: theme.accent,
-                  color: '#ffffff',
-                  fontSize: '12.5px',
-                  fontWeight: 'bold',
-                  cursor: 'pointer',
-                }}
-              >
-                <Wand2 size={15} /> จัดเรียงอัตโนมัติ (ขนาดเท่ากัน & สมมาตร)
-              </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={handleAutoArrange}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '9px 10px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: theme.accent,
+                    color: '#ffffff',
+                    fontSize: '12.5px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Wand2 size={15} /> จัดเรียงอัตโนมัติ (สมมาตร & เว้นช่องไฟ)
+                </button>
+                {images.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleSelectAllImages}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      padding: '7px 10px',
+                      borderRadius: '8px',
+                      border: `1px solid ${theme.accent}`,
+                      backgroundColor: '#ffffff',
+                      color: theme.accent,
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <CheckSquare size={14} /> เลือกทั้งหมด ({images.length} รูป) เพื่อปรับพร้อมกัน
+                  </button>
+                )}
+              </div>
             )}
 
             {images.map((rawImg, idx) => {
-              const isSelected = selectedImgId === rawImg.id
+              const isSelected = selectedImgIds.includes(rawImg.id)
               return (
                 <div
                   key={rawImg.id}
@@ -973,7 +1032,14 @@ export function OnePagePRPage() {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                    <img src={rawImg.url} alt="" style={{ width: '36px', height: '36px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => openImageEditor(rawImg.id, true)}
+                      title="ติ๊กเพื่อเลือกปรับแต่งพร้อมกันหลายรูป"
+                      style={{ cursor: 'pointer', width: '15px', height: '15px', flexShrink: 0 }}
+                    />
+                    <img src={rawImg.url} alt="" style={{ width: '34px', height: '34px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }} />
                     <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       #{idx + 1}: {rawImg.name}
                     </strong>
@@ -981,7 +1047,7 @@ export function OnePagePRPage() {
                   <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
                     <button
                       type="button"
-                      onClick={() => openImageEditor(rawImg.id)}
+                      onClick={() => openImageEditor(rawImg.id, false)}
                       style={{ background: isSelected ? theme.accent : '#fff', color: isSelected ? '#fff' : theme.accent, border: `1px solid ${theme.accent}`, borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', fontSize: '11.5px', fontWeight: 'bold' }}
                     >
                       ปรับแต่ง
@@ -990,10 +1056,8 @@ export function OnePagePRPage() {
                       type="button"
                       onClick={() => {
                         setImages(prev => prev.filter(i => i.id !== rawImg.id))
-                        if (selectedImgId === rawImg.id) {
-                          setImgSnapshot(null)
-                          setSelectedImgId(null)
-                        }
+                        setSelectedImgIds(prev => prev.filter(id => id !== rawImg.id))
+                        setImgSnapshots(prev => prev.filter(s => s.id !== rawImg.id))
                       }}
                       style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '4px 6px', cursor: 'pointer' }}
                     >
@@ -1254,11 +1318,12 @@ export function OnePagePRPage() {
         </div>
       </div>
 
-      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (ลอยอยู่มุมขวาล่าง ไม่บังกระดาษ A4) */}
-      {selectedImgId && (() => {
-        const idx = images.findIndex(i => i.id === selectedImgId)
-        if (idx === -1) return null
-        const img = normalizeImage(images[idx], idx)
+      {/* ป๊อปอัปปรับแต่งรูปภาพที่เลือก (รองรับ 1 รูป หรือหลายรูปพร้อมกัน) */}
+      {selectedImgIds.length > 0 && (() => {
+        const firstIdx = images.findIndex(i => i.id === selectedImgIds[0])
+        if (firstIdx === -1) return null
+        const sample = normalizeImage(images[firstIdx], firstIdx)
+        const isMulti = selectedImgIds.length > 1
         return (
           <div
             className="no-print"
@@ -1266,7 +1331,7 @@ export function OnePagePRPage() {
               position: 'fixed',
               right: '24px',
               bottom: '24px',
-              width: '310px',
+              width: '320px',
               backgroundColor: '#ffffff',
               border: `2px solid ${theme.accent}`,
               borderRadius: '14px',
@@ -1280,48 +1345,64 @@ export function OnePagePRPage() {
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ color: theme.accent }}>ปรับแต่งรูปที่ #{idx + 1}</strong>
+              <strong style={{ color: theme.accent }}>
+                {isMulti
+                  ? `ปรับแต่งพร้อมกัน (${selectedImgIds.length} รูป)`
+                  : `ปรับแต่งรูปที่ #${firstIdx + 1}`}
+              </strong>
               <button
                 type="button"
-                onClick={() => updateImage(img.id, { brightness: 100, contrast: 100, saturate: 100 })}
+                onClick={() => updateSelectedImages({ brightness: 100, contrast: 100, saturate: 100 })}
                 style={{ fontSize: '11px', padding: '3px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
               >
                 <RotateCcw size={12} /> รีเซ็ตสี
               </button>
             </div>
 
-            <label>แนวนอน (X): {img.x}%
-              <input type="range" min={0} max={100} value={img.x} onChange={e => updateImage(img.id, { x: Number(e.target.value) })} style={{ width: '100%' }} />
+            {!isMulti && (
+              <>
+                <label>แนวนอน (X): {sample.x}%
+                  <input type="range" min={0} max={100} value={sample.x} onChange={e => updateSelectedImages({ x: Number(e.target.value) })} style={{ width: '100%' }} />
+                </label>
+                <label>แนวตั้ง (Y): {sample.y}%
+                  <input type="range" min={0} max={100} value={sample.y} onChange={e => updateSelectedImages({ y: Number(e.target.value) })} style={{ width: '100%' }} />
+                </label>
+              </>
+            )}
+
+            <label>ขนาด{isMulti ? ' (ทุกรูปที่เลือก)' : ''}: {sample.scale}%
+              <input type="range" min={15} max={100} value={sample.scale} onChange={e => updateSelectedImages({ scale: Number(e.target.value) })} style={{ width: '100%' }} />
             </label>
-            <label>แนวตั้ง (Y): {img.y}%
-              <input type="range" min={0} max={100} value={img.y} onChange={e => updateImage(img.id, { y: Number(e.target.value) })} style={{ width: '100%' }} />
-            </label>
-            <label>ขนาด: {img.scale}%
-              <input type="range" min={15} max={100} value={img.scale} onChange={e => updateImage(img.id, { scale: Number(e.target.value) })} style={{ width: '100%' }} />
-            </label>
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
-              <label style={{ fontSize: '11px' }}>แสง {img.brightness}%
-                <input type="range" min={50} max={160} value={img.brightness} onChange={e => updateImage(img.id, { brightness: Number(e.target.value) })} style={{ width: '100%' }} />
+              <label style={{ fontSize: '11px' }}>แสง {sample.brightness}%
+                <input type="range" min={50} max={160} value={sample.brightness} onChange={e => updateSelectedImages({ brightness: Number(e.target.value) })} style={{ width: '100%' }} />
               </label>
-              <label style={{ fontSize: '11px' }}>คมชัด {img.contrast}%
-                <input type="range" min={50} max={160} value={img.contrast} onChange={e => updateImage(img.id, { contrast: Number(e.target.value) })} style={{ width: '100%' }} />
+              <label style={{ fontSize: '11px' }}>คมชัด {sample.contrast}%
+                <input type="range" min={50} max={160} value={sample.contrast} onChange={e => updateSelectedImages({ contrast: Number(e.target.value) })} style={{ width: '100%' }} />
               </label>
-              <label style={{ fontSize: '11px' }}>สีสด {img.saturate}%
-                <input type="range" min={0} max={200} value={img.saturate} onChange={e => updateImage(img.id, { saturate: Number(e.target.value) })} style={{ width: '100%' }} />
+              <label style={{ fontSize: '11px' }}>สีสด {sample.saturate}%
+                <input type="range" min={0} max={200} value={sample.saturate} onChange={e => updateSelectedImages({ saturate: Number(e.target.value) })} style={{ width: '100%' }} />
               </label>
             </div>
+
+            {isMulti && (
+              <div style={{ fontSize: '11px', color: '#64748b' }}>
+                * เมื่อปรับขนาด แสง คมชัด หรือสีสด จะเปลี่ยนพร้อมกันทั้ง {selectedImgIds.length} รูปทันที
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
               <button
                 type="button"
                 onClick={() => {
-                  setImages(prev => prev.filter(i => i.id !== img.id))
-                  setImgSnapshot(null)
-                  setSelectedImgId(null)
+                  setImages(prev => prev.filter(i => !selectedImgIds.includes(i.id)))
+                  setImgSnapshots([])
+                  setSelectedImgIds([])
                 }}
                 style={{ padding: '7px 9px', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
               >
-                ลบรูป
+                {isMulti ? `ลบ (${selectedImgIds.length})` : 'ลบรูป'}
               </button>
               <button
                 type="button"
@@ -1333,8 +1414,8 @@ export function OnePagePRPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setImgSnapshot(null)
-                  setSelectedImgId(null)
+                  setImgSnapshots([])
+                  setSelectedImgIds([])
                   notify('บันทึกค่าการปรับแต่งรูปภาพเรียบร้อยแล้ว')
                 }}
                 style={{ flex: 1.2, padding: '7px 9px', borderRadius: '8px', border: 'none', backgroundColor: '#059669', color: '#ffffff', fontSize: '12.5px', fontWeight: 'bold', cursor: 'pointer' }}
