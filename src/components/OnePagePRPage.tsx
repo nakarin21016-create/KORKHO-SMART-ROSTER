@@ -106,9 +106,21 @@ type MovableKey =
   | 'details'
   | 'motto'
 
+const MOVABLE_LABELS: Record<MovableKey, string> = {
+  logo: 'โลโก้',
+  headerText: 'ชื่อหน่วยงาน',
+  exec1: 'ผู้บังคับบัญชา 1',
+  ribbon: 'แถบชื่อ รพ.สต.',
+  banner: 'แบนเนอร์หัวข้อ',
+  exec2: 'ผู้บังคับบัญชา 2',
+  details: 'กล่องรายละเอียด',
+  motto: 'ป้ายคติพจน์',
+}
+
 interface ElementOffset {
   x: number
   y: number
+  scale?: number
 }
 
 interface StickerItem {
@@ -260,8 +272,9 @@ export function OnePagePRPage() {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [downloadingImg, setDownloadingImg] = useState(false)
 
-  // โหมดขยับองค์ประกอบ + สติกเกอร์ตกแต่ง
+  // โหมดขยับและปรับขนาดองค์ประกอบ + สติกเกอร์ตกแต่ง
   const [moveElementsMode, setMoveElementsMode] = useState(false)
+  const [selectedElementKey, setSelectedElementKey] = useState<MovableKey | null>('logo')
   const [layoutOffsets, setLayoutOffsets] = useState<Partial<Record<MovableKey, ElementOffset>>>({})
   const [stickers, setStickers] = useState<StickerItem[]>([])
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null)
@@ -406,16 +419,22 @@ export function OnePagePRPage() {
     setTimeout(() => setStatusMsg(null), 3000)
   }
 
-  // ลากขยับองค์ประกอบหลัก (โลโก้, หัวข้อ, ผู้บังคับบัญชา ฯลฯ)
+  // ลากขยับและปรับขนาดองค์ประกอบหลัก (โลโก้, หัวข้อ, ผู้บังคับบัญชา ฯลฯ)
   function getMovableStyle(key: MovableKey): React.CSSProperties {
-    const off = layoutOffsets[key] || { x: 0, y: 0 }
+    const off = layoutOffsets[key] || { x: 0, y: 0, scale: 1 }
+    const scale = off.scale ?? 1
+    const isSel = moveElementsMode && selectedElementKey === key
     return {
-      transform: `translate(${off.x}px, ${off.y}px)`,
+      transform: `translate(${off.x}px, ${off.y}px) scale(${scale})`,
       cursor: moveElementsMode ? 'move' : undefined,
-      outline: moveElementsMode ? '2px dashed #0284c7' : undefined,
+      outline: moveElementsMode
+        ? isSel
+          ? '2px solid #f59e0b'
+          : '2px dashed #0284c7'
+        : undefined,
       outlineOffset: moveElementsMode ? '3px' : undefined,
       position: 'relative',
-      zIndex: moveElementsMode ? 40 : undefined,
+      zIndex: moveElementsMode ? (isSel ? 60 : 40) : undefined,
     }
   }
 
@@ -423,7 +442,8 @@ export function OnePagePRPage() {
     if (!moveElementsMode || e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
-    const orig = layoutOffsets[key] || { x: 0, y: 0 }
+    setSelectedElementKey(key)
+    const orig = layoutOffsets[key] || { x: 0, y: 0, scale: 1 }
     const startX = e.clientX
     const startY = e.clientY
 
@@ -432,7 +452,12 @@ export function OnePagePRPage() {
       const dy = Math.round(me.clientY - startY)
       setLayoutOffsets(prev => ({
         ...prev,
-        [key]: { x: orig.x + dx, y: orig.y + dy },
+        [key]: {
+          ...prev[key],
+          x: orig.x + dx,
+          y: orig.y + dy,
+          scale: prev[key]?.scale ?? orig.scale ?? 1,
+        },
       }))
     }
     const onUp = () => {
@@ -441,6 +466,16 @@ export function OnePagePRPage() {
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
+  }
+
+  function updateElementScale(key: MovableKey, scale: number) {
+    setLayoutOffsets(prev => {
+      const cur = prev[key] || { x: 0, y: 0, scale: 1 }
+      return {
+        ...prev,
+        [key]: { ...cur, scale },
+      }
+    })
   }
 
   // เพิ่ม / ลาก / ปรับแต่งสติกเกอร์ตกแต่ง
@@ -1336,6 +1371,8 @@ export function OnePagePRPage() {
     )
   }
 
+  const activeElemScale = selectedElementKey ? (layoutOffsets[selectedElementKey]?.scale ?? 1) : 1
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <style>{`
@@ -1369,7 +1406,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพ & องค์ประกอบได้อิสระ เทมเพลต 9 แบบ ปรับโทนสีเองได้ ไอคอนตกแต่ง & ปิดหน้าคน (PDPA) โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางและปรับขนาดรูปภาพ/โลโก้/องค์ประกอบได้อิสระ เทมเพลต 9 แบบ ปรับโทนสีเองได้ ไอคอนหน้ายิ้ม (PDPA) โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1390,7 +1427,7 @@ export function OnePagePRPage() {
               fontWeight: 'bold',
             }}
           >
-            <Move size={17} /> {moveElementsMode ? 'กำลังขยับองค์ประกอบ (กดเพื่อเสร็จ)' : 'ขยับองค์ประกอบ'}
+            <Move size={17} /> {moveElementsMode ? 'กำลังขยับ/ปรับขนาด (กดเพื่อเสร็จ)' : 'ขยับองค์ประกอบ'}
           </button>
           <button
             type="button"
@@ -1444,23 +1481,49 @@ export function OnePagePRPage() {
             backgroundColor: '#e0f2fe',
             border: '1px solid #38bdf8',
             color: '#0c4a6e',
-            padding: '10px 16px',
+            padding: '12px 16px',
             borderRadius: '10px',
             fontSize: '13.5px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '10px',
+            gap: '14px',
             flexWrap: 'wrap',
           }}
         >
-          <span><strong>โหมดขยับองค์ประกอบเปิดอยู่:</strong> คลิกซ้ายค้างที่กรอบเส้นประ (โลโก้, หัวข้อ, ผู้บังคับบัญชา, รายละเอียด ฯลฯ) แล้วลากย้ายตำแหน่งได้เลย</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <span>
+              <strong>โหมดขยับ & ปรับขนาด:</strong> คลิกเลือกกรอบเส้นประเพื่อลากย้าย
+            </span>
+            {selectedElementKey && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: '#ffffff', padding: '5px 12px', borderRadius: '8px', border: '1px solid #7dd3fc' }}>
+                <span style={{ fontSize: '12.5px', fontWeight: 'bold', color: '#0369a1' }}>
+                  ขนาด "{MOVABLE_LABELS[selectedElementKey]}": {Math.round(activeElemScale * 100)}%
+                </span>
+                <input
+                  type="range"
+                  min={50}
+                  max={180}
+                  value={Math.round(activeElemScale * 100)}
+                  onChange={e => updateElementScale(selectedElementKey, Number(e.target.value) / 100)}
+                  style={{ width: '130px', cursor: 'pointer' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => updateElementScale(selectedElementKey, 1)}
+                  style={{ fontSize: '11px', padding: '2px 7px', borderRadius: '5px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', cursor: 'pointer' }}
+                >
+                  100%
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => { setLayoutOffsets({}); notify('รีเซ็ตตำแหน่งองค์ประกอบกลับค่าเริ่มต้นแล้ว') }}
-            style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #0284c7', backgroundColor: '#fff', color: '#0284c7', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+            onClick={() => { setLayoutOffsets({}); notify('รีเซ็ตตำแหน่งและขนาดองค์ประกอบทั้งหมดกลับค่าเริ่มต้นแล้ว') }}
+            style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #0284c7', backgroundColor: '#fff', color: '#0284c7', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
           >
-            <RotateCcw size={13} /> รีเซ็ตตำแหน่งทั้งหมด
+            <RotateCcw size={13} /> รีเซ็ตทั้งหมด
           </button>
         </div>
       )}
@@ -1727,7 +1790,7 @@ export function OnePagePRPage() {
             )}
           </div>
 
-          {/* รูปภาพกิจกรรม (เลือกได้หลายรูป + เทมเพลตจัดเรียง 9 แบบ + คงขนาดเดิม) */}
+          {/* รูปภาพกิจกรรม */}
           <div style={{ backgroundColor: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
               <SlidersHorizontal size={17} color={theme.accent} /> รูปภาพกิจกรรม ({images.length} รูป)
@@ -1775,7 +1838,6 @@ export function OnePagePRPage() {
                   <Wand2 size={15} /> จัดวางอัตโนมัติ (คงขนาดเดิม / ไม่ซ้อนทับ)
                 </button>
 
-                {/* ปุ่มเลือกเทมเพลต 9 รูปแบบ */}
                 <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ fontSize: '11.5px', fontWeight: 'bold', color: '#334155' }}>
                     เลือกเทมเพลตจัดเรียงอัตโนมัติ (ปรับทรง & ขนาดให้ทันที):
@@ -2077,7 +2139,7 @@ export function OnePagePRPage() {
             />
           ))}
 
-          {/* สติกเกอร์ตกแต่งบนกระดาษ A4 (ลอยทับรูปภาพกิจกรรมเพื่อปิดหน้าคนได้) */}
+          {/* สติกเกอร์ตกแต่งบนกระดาษ A4 */}
           {stickers.map(stk => {
             const isSel = selectedStickerId === stk.id
             return (
