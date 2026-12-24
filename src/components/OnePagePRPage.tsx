@@ -108,6 +108,16 @@ interface StickerItem {
 }
 
 const STICKER_PRESETS = [
+  // กลุ่มหน้ายิ้มไว้ปิดหน้าคน (PDPA)
+  { emoji: '😊', label: 'หน้ายิ้ม' },
+  { emoji: '😄', label: 'ยิ้มกว้าง' },
+  { emoji: '🙂', label: 'ยิ้มอ่อน' },
+  { emoji: '😎', label: 'แว่นดำ' },
+  { emoji: '🥰', label: 'ยิ้มรัก' },
+  { emoji: '🤩', label: 'ตาเป็นดาว' },
+  { emoji: '😉', label: 'ขยิบตา' },
+  { emoji: '😺', label: 'หน้าแมว' },
+  // กลุ่มตกแต่งเดิม
   { emoji: '⭐', label: 'ดาว' },
   { emoji: '✨', label: 'ประกาย' },
   { emoji: '❤️', label: 'หัวใจ' },
@@ -1328,7 +1338,7 @@ export function OnePagePRPage() {
         <div>
           <div className="eyebrow font-semibold">ONE-PAGE PR DESIGNER</div>
           <h1 className="text-2xl font-bold">สร้างวันเพจประชาสัมพันธ์กิจกรรม</h1>
-          <p className="text-gray-600">ลากวางรูปภาพ & องค์ประกอบได้อิสระ เทมเพลต 9 แบบ ไอคอนตกแต่ง ปรับขอบ/เงา/เอียง/Layer โหลด PNG ขนาด A4</p>
+          <p className="text-gray-600">ลากวางรูปภาพ & องค์ประกอบได้อิสระ เทมเพลต 9 แบบ ไอคอนตกแต่ง & ปิดหน้าคน (PDPA) โหลด PNG ขนาด A4</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -1966,7 +1976,7 @@ export function OnePagePRPage() {
             />
           ))}
 
-          {/* สติกเกอร์ตกแต่งบนกระดาษ A4 */}
+          {/* สติกเกอร์ตกแต่งบนกระดาษ A4 (ลอยทับรูปภาพกิจกรรมเพื่อปิดหน้าคนได้) */}
           {stickers.map(stk => {
             const isSel = selectedStickerId === stk.id
             return (
