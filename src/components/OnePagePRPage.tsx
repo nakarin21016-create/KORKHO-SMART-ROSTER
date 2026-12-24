@@ -179,6 +179,7 @@ export function OnePagePRPage() {
   const [images, setImages] = useState<UploadedImage[]>([])
   const [bgLayers, setBgLayers] = useState<BgLayer[]>([])
   const [selectedImgId, setSelectedImgId] = useState<string | null>(null)
+  const [imgSnapshot, setImgSnapshot] = useState<UploadedImage | null>(null)
 
   const [logoUrl, setLogoUrl] = useState('')
   const [exec1Name, setExec1Name] = useState('นายจรูญ ดวงพร')
@@ -362,7 +363,10 @@ export function OnePagePRPage() {
       }
     }
     setImages(prev => [...prev, ...processed])
-    if (processed.length > 0) setSelectedImgId(processed[processed.length - 1].id)
+    if (processed.length > 0) {
+      setImgSnapshot({ ...processed[processed.length - 1] })
+      setSelectedImgId(processed[processed.length - 1].id)
+    }
     e.target.value = ''
   }
 
@@ -382,6 +386,22 @@ export function OnePagePRPage() {
       contrast: img.contrast ?? 100,
       saturate: img.saturate ?? 100,
     }
+  }
+
+  function openImageEditor(id: string) {
+    const idx = images.findIndex(i => i.id === id)
+    if (idx === -1) return
+    setImgSnapshot({ ...normalizeImage(images[idx], idx) })
+    setSelectedImgId(id)
+  }
+
+  function handleCancelImageEdit() {
+    if (imgSnapshot) {
+      setImages(prev => prev.map(img => (img.id === imgSnapshot.id ? imgSnapshot : img)))
+    }
+    setImgSnapshot(null)
+    setSelectedImgId(null)
+    notify('ยกเลิกการแก้ไขและคืนค่าเดิมแล้ว')
   }
 
   function handleAutoArrange() {
@@ -456,6 +476,7 @@ export function OnePagePRPage() {
     setImages([])
     setBgLayers([])
     setSelectedImgId(null)
+    setImgSnapshot(null)
     setTextSettings(DEFAULT_TEXT_SETTINGS)
     notify('เริ่มสร้างใบประชาสัมพันธ์ใหม่ (คงข้อมูลผู้บังคับบัญชาเดิมไว้)')
   }
@@ -475,6 +496,7 @@ export function OnePagePRPage() {
     const loadedImages = Array.isArray(item.images) ? item.images.map((im, i) => normalizeImage(im, i)) : []
     setImages(loadedImages)
     setSelectedImgId(null)
+    setImgSnapshot(null)
     setBgLayers(Array.isArray(item.bg_layers) ? item.bg_layers : [])
     if (item.logo_url) setLogoUrl(item.logo_url)
     if (item.exec1_name) setExec1Name(item.exec1_name)
@@ -608,7 +630,7 @@ export function OnePagePRPage() {
           return (
             <div
               key={img.id}
-              onClick={() => setSelectedImgId(img.id)}
+              onClick={() => openImageEditor(img.id)}
               title="คลิกเพื่อปรับแต่งรูปภาพ"
               style={{
                 position: 'absolute',
@@ -959,7 +981,7 @@ export function OnePagePRPage() {
                   <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
                     <button
                       type="button"
-                      onClick={() => setSelectedImgId(rawImg.id)}
+                      onClick={() => openImageEditor(rawImg.id)}
                       style={{ background: isSelected ? theme.accent : '#fff', color: isSelected ? '#fff' : theme.accent, border: `1px solid ${theme.accent}`, borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', fontSize: '11.5px', fontWeight: 'bold' }}
                     >
                       ปรับแต่ง
@@ -968,7 +990,10 @@ export function OnePagePRPage() {
                       type="button"
                       onClick={() => {
                         setImages(prev => prev.filter(i => i.id !== rawImg.id))
-                        if (selectedImgId === rawImg.id) setSelectedImgId(null)
+                        if (selectedImgId === rawImg.id) {
+                          setImgSnapshot(null)
+                          setSelectedImgId(null)
+                        }
                       }}
                       style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', padding: '4px 6px', cursor: 'pointer' }}
                     >
@@ -1241,7 +1266,7 @@ export function OnePagePRPage() {
               position: 'fixed',
               right: '24px',
               bottom: '24px',
-              width: '300px',
+              width: '310px',
               backgroundColor: '#ffffff',
               border: `2px solid ${theme.accent}`,
               borderRadius: '14px',
@@ -1286,24 +1311,33 @@ export function OnePagePRPage() {
               </label>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+            <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
               <button
                 type="button"
                 onClick={() => {
                   setImages(prev => prev.filter(i => i.id !== img.id))
+                  setImgSnapshot(null)
                   setSelectedImgId(null)
                 }}
-                style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+                style={{ padding: '7px 9px', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
               >
                 ลบรูป
               </button>
               <button
                 type="button"
+                onClick={handleCancelImageEdit}
+                style={{ flex: 1, padding: '7px 9px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f1f5f9', color: '#334155', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
                 onClick={() => {
+                  setImgSnapshot(null)
                   setSelectedImgId(null)
                   notify('บันทึกค่าการปรับแต่งรูปภาพเรียบร้อยแล้ว')
                 }}
-                style={{ flex: 1, padding: '7px 10px', borderRadius: '8px', border: 'none', backgroundColor: '#059669', color: '#ffffff', fontSize: '12.5px', fontWeight: 'bold', cursor: 'pointer' }}
+                style={{ flex: 1.2, padding: '7px 9px', borderRadius: '8px', border: 'none', backgroundColor: '#059669', color: '#ffffff', fontSize: '12.5px', fontWeight: 'bold', cursor: 'pointer' }}
               >
                 บันทึกและปิด
               </button>
