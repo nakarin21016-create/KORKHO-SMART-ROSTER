@@ -4,6 +4,7 @@ import { Building2 } from 'lucide-react';
 import { FileCheck, Calendar, ImagePlus } from 'lucide-react' // เพิ่มไอคอน FileCheck
 import { MedicalCertPage } from './MedicalCertPage' // เพิ่ม Import คอมโพเนนต์ใบรับรอง
 import { AppointmentPage } from './components/AppointmentPage' 
+import { VaccineAppointmentPage } from './components/VaccineAppointmentPage'
 import PatientReportPage from './components/PatientReportPage'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
@@ -14,8 +15,7 @@ import {
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import type { Staff, StaffType } from './types'
 import { WorkSummary } from './components/WorkSummary'
-
-type Section = 'dashboard' | 'staff' | 'roster' | 'work-summary' | 'compensation' | 'documents' | 'medical-cert' | 'appointment' | 'patient-report' |'one-page-pr'|'settings'
+type Section = 'dashboard' | 'staff' | 'roster' | 'work-summary' | 'compensation' | 'documents' | 'medical-cert' | 'appointment' | 'vaccine' | 'patient-report' |'one-page-pr'|'settings'
 
 interface Signer {
   id: string
@@ -33,6 +33,7 @@ const menu: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'work-summary', label: 'สรุปผลการปฏิบัติงาน', icon: ClipboardList },
   { id: 'medical-cert', label: 'ใบรับรองการตรวจ', icon: FileCheck },
   { id: 'appointment', label: 'ออกใบนัดหมายผู้ป่วย', icon: Calendar },
+  { id: 'vaccine', label: 'ออกใบนัดหมายวัคซีน', icon: FileCheck },
   { id: 'patient-report', label: 'รายงานผู้รับบริการ (HOSxP)', icon: FileSpreadsheet },
   { id: 'one-page-pr', label: 'วันเพจประชาสัมพันธ์', icon: ImagePlus },
   { id: 'settings', label: 'ตั้งค่าระบบ', icon: Settings },
@@ -440,6 +441,7 @@ export default function App() {
           )}
           {section === 'medical-cert' && <MedicalCertPage staff={staff} />}
           {section === 'appointment' && <AppointmentPage staff={staff} />}
+          {section === 'vaccine' && <VaccineAppointmentPage />}
           {section === 'patient-report' && <PatientReportPage />}
           {section === 'settings' && <SettingsPage userEmail={session.user.email} userRole={userRole} staffCount={staff.length} />}
           {section === 'one-page-pr' && <OnePagePRPage />}
