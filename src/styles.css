@@ -42,8 +42,9 @@
   print-color-adjust: exact !important;
 }
 
-/* 🟢 CSS สำหรับการพิมพ์ (Print CSS) ทำงานเฉพาะตารางเวร (.roster-matrix-table) */
+/* 🟢 CSS สำหรับการพิมพ์ (Print CSS) */
 @media print {
+  /* 1. ส่วนของตารางจัดเวร (.roster-matrix-table) */
   th.official-holiday-header,
   td.official-holiday-cell,
   th.custom-holiday-header,
@@ -55,7 +56,6 @@
     print-color-adjust: exact !important;
   }
 
-  /* ยืดความสูงเฉพาะตารางจัดเวรแนวยาว ป้องกันสระ/วรรณยุกต์ชนขอบ */
   .roster-matrix-table tr {
     height: 48px !important;
   }
@@ -74,5 +74,29 @@
   .roster-matrix-table td:nth-child(3) {
     padding: 6px 12px !important;
     line-height: 1.6 !important;
+  }
+
+  /* 2. ส่วนของใบนัดวัคซีน (#vaccine-print-area) — ซ่อนเมนู/แถบด้านข้าง และแสดงเฉพาะใบนัด */
+  body:has(#vaccine-print-area) * {
+    visibility: hidden !important;
+  }
+
+  body:has(#vaccine-print-area) #vaccine-print-area,
+  body:has(#vaccine-print-area) #vaccine-print-area * {
+    visibility: visible !important;
+  }
+
+  body:has(#vaccine-print-area) #vaccine-print-area {
+    display: block !important;
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 16px !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    z-index: 99999 !important;
   }
 }
