@@ -33,7 +33,7 @@ const menu: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'work-summary', label: 'สรุปผลการปฏิบัติงาน', icon: ClipboardList },
   { id: 'medical-cert', label: 'ใบรับรองการตรวจ', icon: FileCheck },
   { id: 'appointment', label: 'ออกใบนัดหมายผู้ป่วย', icon: Calendar },
-  { id: 'vaccine', label: 'ออกใบนัดหมายวัคซีน', icon: FileCheck },
+  { id: 'vaccine', label: 'บริการวัคซีน', icon: FileCheck },
   { id: 'patient-report', label: 'รายงานผู้รับบริการ (HOSxP)', icon: FileSpreadsheet },
   { id: 'one-page-pr', label: 'วันเพจประชาสัมพันธ์', icon: ImagePlus },
   { id: 'settings', label: 'ตั้งค่าระบบ', icon: Settings },
