@@ -134,13 +134,15 @@ export function evaluateVaccines(
       const hKeys = getHistoryKeys(h);
       if (hKeys.some((k) => matchCodes.has(k))) return true;
 
-      // สำรอง: จับคู่จาก export_vaccine_code กรณี s.code ใน Supabase ไม่ตรงรูปแบบ
       const exp = cleanCode((h as any).export_vaccine_code);
       const sCodeClean = cleanCode(s.code);
-      if (exp === 'D21' && sCodeClean.includes('DTP') && sCodeClean.includes('1')) return true;
-      if (exp === 'D22' && sCodeClean.includes('DTP') && sCodeClean.includes('2')) return true;
-      if (exp === 'D23' && sCodeClean.includes('DTP') && sCodeClean.includes('3')) return true;
-      if ((exp === 'I11' || exp === '401') && sCodeClean.includes('IPV')) return true;
+      const sNameClean = cleanCode((s as any).name || (s as any).vaccine_name);
+
+      // เช็กจากทั้ง code และ name ในตารางเกณฑ์วัคซีน
+      if (exp === 'D21' && ((sCodeClean.includes('DTP') && sCodeClean.includes('1')) || (sNameClean.includes('DTP') && sNameClean.includes('1')))) return true;
+      if (exp === 'D22' && ((sCodeClean.includes('DTP') && sCodeClean.includes('2')) || (sNameClean.includes('DTP') && sNameClean.includes('2')))) return true;
+      if (exp === 'D23' && ((sCodeClean.includes('DTP') && sCodeClean.includes('3')) || (sNameClean.includes('DTP') && sNameClean.includes('3')))) return true;
+      if ((exp === 'I11' || exp === '401') && (sCodeClean.includes('IPV') || sNameClean.includes('IPV'))) return true;
 
       return false;
     });
