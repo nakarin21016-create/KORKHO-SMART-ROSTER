@@ -60,6 +60,51 @@ export function formatThaiDate(isoDate: string): string {
   });
 }
 
+/** ปรับรูปแบบรหัสวัคซีนให้เปรียบเทียบได้แม่นยำ (ตัดช่องว่างทั้งหมด + ตัวพิมพ์ใหญ่) */
+function cleanCode(code?: string | null): string {
+  return (code || '').trim().replace(/\s+/g, '').toUpperCase();
+}
+
+/** แปลงรหัส HOSxP / 43 แฟ้ม ให้ได้ชุดคีย์ที่เป็นไปได้ทั้งหมด */
+function getHistoryKeys(h: any): string[] {
+  const keys = new Set<string>();
+  const rawCode = cleanCode(h.vaccine_code);
+  const expCode = cleanCode(h.export_vaccine_code);
+
+  if (rawCode) keys.add(rawCode);
+  if (expCode) keys.add(expCode);
+
+  // แมปรหัส 43 แฟ้ม / HOSxP ที่พบบ่อย
+  const aliasMap: Record<string, string[]> = {
+    '010': ['BCG'],
+    '041': ['HB1', 'HBV1'],
+    'D21': ['DTP-HB-HIB1', 'DTP-HB+HIB1', 'DTPHBHIB1', 'DTPHB1'],
+    'D22': ['DTP-HB-HIB2', 'DTP-HB+HIB2', 'DTPHBHIB2', 'DTPHB2'],
+    'D23': ['DTP-HB-HIB3', 'DTP-HB+HIB3', 'DTPHBHIB3', 'DTPHB3'],
+    '081': ['OPV1'],
+    '082': ['OPV2'],
+    '083': ['OPV3'],
+    'I11': ['IPV', 'IPV1'],
+    '401': ['IPV', 'IPV1'],
+    'I12': ['IPV2'],
+    'R11': ['ROTA1', 'RV2-1'],
+    'R21': ['ROTA1', 'RV3-1'],
+    'R12': ['ROTA2', 'RV2-2'],
+    'R22': ['ROTA2', 'RV3-2'],
+    'R23': ['ROTA3', 'RV3-3'],
+    '061': ['MMR1', 'MEAS'],
+    'J11': ['LAJE1', 'JE1'],
+    'J12': ['LAJE2', 'JE2'],
+    'P21': ['PCV1'],
+  };
+
+  if (expCode && aliasMap[expCode]) {
+    aliasMap[expCode].forEach((k) => keys.add(cleanCode(k)));
+  }
+
+  return Array.from(keys);
+}
+
 /** ประเมินสถานะวัคซีนแต่ละเข็ม + คำนวณวันครบกำหนดทั้งแผนปกติและแผนล่าช้า */
 export function evaluateVaccines(
   birthDate: string,
@@ -71,18 +116,30 @@ export function evaluateVaccines(
     .filter((s) => s.is_active)
     .sort((a, b) => a.sort_order - b.sort_order);
 
-  // เก็บวันที่ฉีดจริงของแต่ละรหัสวัคซีน (code -> service_date)
+  // เก็บวันที่ฉีดจริงของแต่ละรหัสวัคซีน (code -> vaccine_date หรือ service_date)
   const doneMap = new Map<string, string>();
 
   for (const s of active) {
-    const matchCodes = new Set([
-      s.code,
-      ...(s.hosxp_epi_codes || []),
-      ...(s.hosxp_wbc_codes || []),
-    ]);
-    const matched = history.find((h) => matchCodes.has(h.vaccine_code));
+    const matchCodes = new Set(
+      [
+        s.code,
+        ...(s.hosxp_epi_codes || []),
+        ...(s.hosxp_wbc_codes || []),
+      ]
+        .map(cleanCode)
+        .filter(Boolean)
+    );
+
+    const matched = history.find((h) => {
+      const hKeys = getHistoryKeys(h);
+      return hKeys.some((k) => matchCodes.has(k));
+    });
+
     if (matched) {
-      doneMap.set(s.code, matched.service_date);
+      const adminDate = (matched as any).vaccine_date || matched.service_date;
+      if (adminDate) {
+        doneMap.set(s.code, adminDate);
+      }
     }
   }
 
