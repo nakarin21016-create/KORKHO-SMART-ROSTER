@@ -155,6 +155,78 @@ export function VaccineAppointmentPage() {
     }
   };
 
+  // ฟังก์ชันพิมพ์ใบนัดแบบแยกหน้าต่าง (ชัวร์ 100% ไม่ติด Sidebar / ไม่ขึ้นหน้าขาว)
+  const handlePrintSlip = (appt: VaccineAppointment) => {
+    const win = window.open('', '_blank', 'width=480,height=640');
+    if (!win) {
+      notify('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up แล้วลองใหม่');
+      return;
+    }
+
+    const html = `<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>ใบนัดรับวัคซีนเด็ก - ${appt.child_name}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Sarabun', Tahoma, sans-serif;
+      margin: 0;
+      padding: 24px;
+      color: #0f172a;
+      background: #fff;
+    }
+    .slip {
+      max-width: 380px;
+      margin: 0 auto;
+      border: 2px dashed #334155;
+      border-radius: 10px;
+      padding: 20px;
+    }
+    h2 { margin: 0 0 4px; text-align: center; font-size: 20px; }
+    .sub { text-align: center; font-size: 13px; color: #475569; margin-bottom: 14px; }
+    p { margin: 6px 0; font-size: 15px; line-height: 1.5; }
+    .appt-date { font-size: 18px; margin: 10px 0; color: #0f172a; }
+    hr { border: 0; border-top: 1px solid #cbd5e1; margin: 12px 0; }
+    .note { font-size: 12px; color: #475569; margin-top: 14px; }
+    @media print {
+      body { padding: 0; }
+      .slip { border: 1px dashed #334155; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="slip">
+    <h2>ใบนัดรับวัคซีนเด็ก</h2>
+    <div class="sub">รพ.สต.คอโค อ.เมืองสุรินทร์ จ.สุรินทร์</div>
+    <p><strong>ชื่อ-สกุล:</strong> ${appt.child_name}</p>
+    <p><strong>เลขประจำตัว:</strong> ${maskCid(appt.cid)}</p>
+    <p><strong>หมู่บ้าน:</strong> ${appt.moo || '-'}</p>
+    <hr />
+    <p class="appt-date"><strong>วันนัด:</strong> ${formatThaiDate(appt.appointment_date)}</p>
+    <p><strong>วัคซีนที่ต้องรับ:</strong> ${appt.vaccine_name}</p>
+    <p class="note">
+      * กรุณานำสมุดสีชมพูและบัตรประชาชนมาด้วยทุกครั้ง<br/>
+      * หากเด็กมีไข้สูงสามารถติดต่อขอเลื่อนนัดได้
+    </p>
+  </div>
+  <script>
+    window.onload = function () {
+      setTimeout(function () {
+        window.print();
+      }, 300);
+    };
+  </script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
   // คัดลอกข้อความส่งไลน์
   const handleCopyLine = (appt: VaccineAppointment) => {
     const text =
@@ -326,11 +398,11 @@ export function VaccineAppointmentPage() {
           </p>
           <p><strong>วัคซีนที่ต้องรับ:</strong> {savedAppt.vaccine_name}</p>
           <p style={{ fontSize: 12, color: '#64748b', marginTop: 14 }}>
-            * กรุณานำสมุดสีชมพูและบัตรประชาชนมาด้วยทุกครั้ง หากเด็กมีไข้สูงสามารถติดต่อขอเลื่อนนัดได้
+            - กรุณานำสมุดสีชมพูและบัตรประชาชนมาด้วยทุกครั้ง หากเด็กมีไข้สูงสามารถติดต่อขอเลื่อนนัดได้
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-          <button style={{ ...btnStyle('#0f172a'), flex: 1 }} onClick={() => window.print()}>
+          <button style={{ ...btnStyle('#0f172a'), flex: 1 }} onClick={() => handlePrintSlip(savedAppt)}>
             🖨️ สั่งพิมพ์
           </button>
           <button style={{ ...btnStyle('#e2e8f0', '#0f172a'), flex: 1 }} onClick={() => setPrintMode(false)}>
