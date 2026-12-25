@@ -22,8 +22,9 @@ export async function fetchChildVaccineFromHosxp(cid: string): Promise<{
   child: HosxpChildProfile;
   history: HosxpVaccineRecord[];
 }> {
-  const baseUrl = getHosxpApiUrl();
-  const res = await fetch(`${baseUrl}/api/vaccine-history/${cid}`);
+  const baseUrl = await getHosxpApiUrl();
+  const cleanUrl = baseUrl.replace(/\/+$/, '');
+  const res = await fetch(`${cleanUrl}/api/vaccine-history/${cid}`);
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data?.error || 'ไม่สามารถดึงข้อมูลจาก HOSxP ได้');
