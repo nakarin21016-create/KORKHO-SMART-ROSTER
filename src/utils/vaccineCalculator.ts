@@ -132,7 +132,17 @@ export function evaluateVaccines(
 
     const matched = history.find((h) => {
       const hKeys = getHistoryKeys(h);
-      return hKeys.some((k) => matchCodes.has(k));
+      if (hKeys.some((k) => matchCodes.has(k))) return true;
+
+      // สำรอง: จับคู่จาก export_vaccine_code กรณี s.code ใน Supabase ไม่ตรงรูปแบบ
+      const exp = cleanCode((h as any).export_vaccine_code);
+      const sCodeClean = cleanCode(s.code);
+      if (exp === 'D21' && sCodeClean.includes('DTP') && sCodeClean.includes('1')) return true;
+      if (exp === 'D22' && sCodeClean.includes('DTP') && sCodeClean.includes('2')) return true;
+      if (exp === 'D23' && sCodeClean.includes('DTP') && sCodeClean.includes('3')) return true;
+      if ((exp === 'I11' || exp === '401') && sCodeClean.includes('IPV')) return true;
+
+      return false;
     });
 
     if (matched) {
