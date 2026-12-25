@@ -32,6 +32,30 @@ export async function fetchChildVaccineFromHosxp(cid: string): Promise<{
   return data;
 }
 
+// 1.1 ดึงข้อมูลเด็กทั้งหมดตามช่วงอายุพร้อมประวัติวัคซีน สำหรับสรุปความครอบคลุม (Excel)
+export async function fetchVaccineCoverageFromHosxp(
+  minMonths: number,
+  maxMonths: number
+): Promise<
+  Array<{
+    child: HosxpChildProfile;
+    history: HosxpVaccineRecord[];
+  }>
+> {
+  const baseUrl = await getHosxpApiUrl();
+  const cleanUrl = baseUrl.replace(/\/+$/, '');
+  const params = new URLSearchParams({
+    minMonths: String(minMonths),
+    maxMonths: String(maxMonths),
+  });
+  const res = await fetch(`${cleanUrl}/api/vaccine-coverage?${params.toString()}`);
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || 'ไม่สามารถดึงข้อมูลความครอบคลุมจาก HOSxP ได้');
+  }
+  return data?.items || data || [];
+}
+
 // 2. จัดการเกณฑ์วัคซีนพื้นฐาน (vaccines_schedule)
 export async function fetchSchedules(): Promise<VaccineSchedule[]> {
   const { data, error } = await requireSupabase()

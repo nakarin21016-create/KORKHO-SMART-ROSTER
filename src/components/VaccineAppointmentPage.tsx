@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type {
   CampaignVaccine,
   ClinicDate,
+  CoverageChildRow,
   EvaluatedVaccine,
   HosxpChildProfile,
   HosxpVaccineRecord,
@@ -25,13 +26,110 @@ import {
   fetchChildVaccineFromHosxp,
   fetchClinicDates,
   fetchSchedules,
+  fetchVaccineCoverageFromHosxp,
   rescheduleClinicDate,
   updateSchedule,
 } from '../lib/vaccineService';
 
+// คำนวณอายุเป็นจำนวนเดือนเต็ม
+function calcAgeMonths(birthdate: string, refDate: string): number {
+  const b = new Date(birthdate);
+  const r = new Date(refDate);
+  if (Number.isNaN(b.getTime()) || Number.isNaN(r.getTime())) return 0;
+  let months = (r.getFullYear() - b.getFullYear()) * 12 + (r.getMonth() - b.getMonth());
+  if (r.getDate() < b.getDate()) months -= 1;
+  return Math.max(0, months);
+}
+
+// ส่งออก Excel (.csv รองรับภาษาไทย UTF-8 with BOM)
+function exportCoverageToCSV(
+  rows: CoverageChildRow[],
+  vaccineList: VaccineSchedule[],
+  minMonths: number,
+  maxMonths: number
+) {
+  const headers = [
+    'ชื่อ-สกุล',
+    'เลขบัตรประชาชน',
+    'อายุ',
+    'ที่อยู่/หมู่บ้าน',
+    ...vaccineList.map((v) => v.short_name || v.name),
+    'ฉีดแล้ว/ที่ต้องฉีด',
+    'ความครอบคลุมรายคน (%)',
+  ];
+
+  const dataRows = rows.map((row) => {
+    const vaxCols = vaccineList.map((v) => {
+      const dateStr = row.vaccines[v.code];
+      return dateStr ? formatThaiDate(dateStr) : '';
+    });
+    return [
+      `${row.child.pname}${row.child.fname} ${row.child.lname}`,
+      `'${row.child.cid}`,
+      row.ageText,
+      row.child.address || (row.child.moo ? `หมู่ ${row.child.moo}` : '-'),
+      ...vaxCols,
+      `${row.completedCount}/${row.requiredCount}`,
+      `${row.coveragePercent.toFixed(1)}%`,
+    ];
+  });
+
+  // แถวสรุปจำนวนคนที่ฉีด
+  const countRow = [
+    'สรุปจำนวนที่ฉีด (คน)',
+    '',
+    '',
+    '',
+    ...vaccineList.map(
+      (v) => rows.filter((r) => Boolean(r.vaccines[v.code])).length
+    ),
+    '',
+    '',
+  ];
+
+  // แถวสรุปร้อยละความครอบคลุมรวม
+  const totalPeople = rows.length || 1;
+  const pctCols = vaccineList.map((v) => {
+    const c = rows.filter((r) => Boolean(r.vaccines[v.code])).length;
+    return `${((c / totalPeople) * 100).toFixed(1)}%`;
+  });
+
+  const avgPersonPct =
+    rows.length > 0
+      ? (rows.reduce((sum, r) => sum + r.coveragePercent, 0) / rows.length).toFixed(1)
+      : '0.0';
+
+  const summaryPctRow = [
+    'ความครอบคลุมรวม (%)',
+    '',
+    '',
+    '',
+    ...pctCols,
+    '',
+    `${avgPersonPct}%`,
+  ];
+
+  const escapeCsv = (val: unknown) =>
+    `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+  const csvContent =
+    '\uFEFF' +
+    [headers, ...dataRows, countRow, summaryPctRow]
+      .map((line) => line.map(escapeCsv).join(','))
+      .join('\r\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `สรุปความครอบคลุมวัคซีน_${minMonths}-${maxMonths}เดือน_${toISODate(new Date())}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function VaccineAppointmentPage() {
   const today = toISODate(new Date());
-  const [activeTab, setActiveTab] = useState<'appointment' | 'clinic' | 'settings'>('appointment');
+  const [activeTab, setActiveTab] = useState<'appointment' | 'clinic' | 'settings' | 'coverage'>('appointment');
   const [loading, setLoading] = useState(false);
 
   // States หลัก (โหลดจาก Supabase และ HOSxP จริง)
@@ -62,6 +160,12 @@ export function VaccineAppointmentPage() {
   const [newCampMin, setNewCampMin] = useState(6);
   const [newCampMax, setNewCampMax] = useState(60);
 
+  // States แท็บ 4: สรุปความครอบคลุมวัคซีน
+  const [covMinMonths, setCovMinMonths] = useState(0);
+  const [covMaxMonths, setCovMaxMonths] = useState(12);
+  const [coverageRows, setCoverageRows] = useState<CoverageChildRow[]>([]);
+  const [hasLoadedCoverage, setHasLoadedCoverage] = useState(false);
+
   const [notice, setNotice] = useState<string | null>(null);
   const notify = (msg: string) => {
     setNotice(msg);
@@ -87,6 +191,12 @@ export function VaccineAppointmentPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  // กรองเฉพาะวัคซีนที่เปิดใช้งาน (is_active !== false)
+  const activeSchedules = useMemo(
+    () => schedules.filter((s) => s.is_active !== false),
+    [schedules]
+  );
+
   // ค้นหาข้อมูลเด็กและประวัติวัคซีนจาก hosxp-bridge จริง
   const handleSearchChild = async () => {
     const clean = cidInput.replace(/\D/g, '');
@@ -108,8 +218,8 @@ export function VaccineAppointmentPage() {
 
   const evaluated = useMemo(() => {
     if (!child) return [];
-    return evaluateVaccines(child.birthdate, schedules, history, today);
-  }, [child, schedules, history, today]);
+    return evaluateVaccines(child.birthdate, activeSchedules, history, today);
+  }, [child, activeSchedules, history, today]);
 
   // เปิดหน้าต่างนัดหมาย
   const openBooking = (item: EvaluatedVaccine, plan: 'normal' | 'catchup') => {
@@ -338,6 +448,26 @@ export function VaccineAppointmentPage() {
     }
   };
 
+  // เปิด/ปิดใช้งานวัคซีน (ไม่นำไปคำนวณนัดหมายและไม่คิดความครอบคลุม)
+  const handleToggleScheduleActive = async (sch: VaccineSchedule) => {
+    const nextActive = sch.is_active === false ? true : false;
+    const updated: VaccineSchedule = { ...sch, is_active: nextActive };
+    setLoading(true);
+    try {
+      await updateSchedule(updated);
+      setSchedules((prev) => prev.map((x) => (x.id === sch.id ? updated : x)));
+      notify(
+        nextActive
+          ? `เปิดใช้งาน "${sch.name}" แล้ว`
+          : `ปิดใช้งาน "${sch.name}" แล้ว (จะไม่นำมาคิดความครอบคลุม)`
+      );
+    } catch (err: any) {
+      notify(`เปลี่ยนสถานะไม่สำเร็จ: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // เพิ่มวัคซีนรณรงค์ลง Supabase
   const handleAddCampaign = async () => {
     if (!newCampName.trim()) return;
@@ -356,6 +486,55 @@ export function VaccineAppointmentPage() {
       notify('เพิ่มวัคซีนรณรงค์เรียบร้อยแล้ว');
     } catch (err: any) {
       notify(`เพิ่มวัคซีนรณรงค์ไม่สำเร็จ: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ดึงข้อมูลสรุปความครอบคลุมวัคซีนตามช่วงอายุ
+  const handleLoadCoverage = async () => {
+    if (covMaxMonths < covMinMonths) {
+      notify('อายุสูงสุดต้องมากกว่าหรือเท่ากับอายุต่ำสุด');
+      return;
+    }
+    setLoading(true);
+    try {
+      const rawItems = await fetchVaccineCoverageFromHosxp(covMinMonths, covMaxMonths);
+      const rows: CoverageChildRow[] = rawItems.map(({ child: c, history: hist }) => {
+        const evalList = evaluateVaccines(c.birthdate, activeSchedules, hist, today);
+        const vaccines: Record<string, string> = {};
+        let completedCount = 0;
+
+        evalList.forEach((ev) => {
+          if (ev.status === 'completed' && ev.administeredDate) {
+            vaccines[ev.schedule.code] = ev.administeredDate;
+            completedCount++;
+          } else {
+            vaccines[ev.schedule.code] = '';
+          }
+        });
+
+        const requiredCount = activeSchedules.length;
+        const coveragePercent =
+          requiredCount > 0 ? (completedCount / requiredCount) * 100 : 0;
+
+        return {
+          child: c,
+          history: hist,
+          ageMonths: calcAgeMonths(c.birthdate, today),
+          ageText: formatAgeThai(c.birthdate, today),
+          vaccines,
+          completedCount,
+          requiredCount,
+          coveragePercent,
+        };
+      });
+
+      setCoverageRows(rows);
+      setHasLoadedCoverage(true);
+      notify(`ดึงข้อมูลสรุปเรียบร้อยแล้ว จำนวน ${rows.length} คน`);
+    } catch (err: any) {
+      notify(`ดึงข้อมูลความครอบคลุมไม่สำเร็จ: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -414,7 +593,7 @@ export function VaccineAppointmentPage() {
   }
 
   return (
-    <div style={{ padding: 20, maxWidth: 1040, margin: '0 auto', fontFamily: 'sans-serif' }}>
+    <div style={{ padding: 20, maxWidth: 1200, margin: '0 auto', fontFamily: 'sans-serif' }}>
       <h2 style={{ margin: '0 0 12px', color: '#0f172a' }}>
         ระบบนัดฉีดวัคซีนเด็ก — รพ.สต.คอโค {loading && <span style={{ fontSize: 13, color: '#64748b' }}>(กำลังโหลด...)</span>}
       </h2>
@@ -426,7 +605,7 @@ export function VaccineAppointmentPage() {
       )}
 
       {/* แท็บเมนู */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
         <button style={btnStyle(activeTab === 'appointment' ? '#0284c7' : '#e2e8f0', activeTab === 'appointment' ? '#fff' : '#0f172a')} onClick={() => setActiveTab('appointment')}>
           ค้นหา & นัดหมาย
         </button>
@@ -435,6 +614,9 @@ export function VaccineAppointmentPage() {
         </button>
         <button style={btnStyle(activeTab === 'settings' ? '#0284c7' : '#e2e8f0', activeTab === 'settings' ? '#fff' : '#0f172a')} onClick={() => setActiveTab('settings')}>
           ตั้งค่าเกณฑ์วัคซีน & รณรงค์
+        </button>
+        <button style={btnStyle(activeTab === 'coverage' ? '#0284c7' : '#e2e8f0', activeTab === 'coverage' ? '#fff' : '#0f172a')} onClick={() => setActiveTab('coverage')}>
+          สรุปความครอบคลุม (Excel)
         </button>
       </div>
 
@@ -663,6 +845,9 @@ export function VaccineAppointmentPage() {
         <>
           <div style={cardStyle}>
             <h3 style={{ margin: '0 0 10px' }}>ตั้งค่าเกณฑ์วัคซีนพื้นฐาน (EPI)</h3>
+            <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 12px' }}>
+              วัคซีนที่กด <strong>ปิดใช้งาน</strong> จะถูกยกเว้นจากการคำนวณนัดหมาย และไม่นำมาคิดในรายงานความครอบคลุม
+            </p>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
               <thead>
                 <tr style={{ backgroundColor: '#f1f5f9', textAlign: 'left' }}>
@@ -670,21 +855,50 @@ export function VaccineAppointmentPage() {
                   <th style={{ padding: 8 }}>ชื่อวัคซีน</th>
                   <th style={{ padding: 8 }}>อายุรับ (เดือน)</th>
                   <th style={{ padding: 8 }}>ระยะห่างขั้นต่ำ (วัน)</th>
-                  <th style={{ padding: 8 }}>แก้ไข</th>
+                  <th style={{ padding: 8 }}>สถานะ</th>
+                  <th style={{ padding: 8 }}>จัดการ</th>
                 </tr>
               </thead>
               <tbody>
-                {schedules.map((s) => (
-                  <tr key={s.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                    <td style={{ padding: 8 }}>{s.code}</td>
-                    <td style={{ padding: 8 }}>{s.name}</td>
-                    <td style={{ padding: 8 }}>{s.target_age_months}</td>
-                    <td style={{ padding: 8 }}>{s.min_interval_days}</td>
-                    <td style={{ padding: 8 }}>
-                      <button style={btnStyle('#0284c7')} onClick={() => setEditingSchedule(s)}>แก้ไข</button>
-                    </td>
-                  </tr>
-                ))}
+                {schedules.map((s) => {
+                  const isActive = s.is_active !== false;
+                  return (
+                    <tr
+                      key={s.id}
+                      style={{
+                        borderBottom: '1px solid #e2e8f0',
+                        opacity: isActive ? 1 : 0.6,
+                        backgroundColor: isActive ? 'transparent' : '#f8fafc',
+                      }}
+                    >
+                      <td style={{ padding: 8 }}>{s.code}</td>
+                      <td style={{ padding: 8, textDecoration: isActive ? 'none' : 'line-through' }}>
+                        {s.name}
+                      </td>
+                      <td style={{ padding: 8 }}>{s.target_age_months}</td>
+                      <td style={{ padding: 8 }}>{s.min_interval_days}</td>
+                      <td style={{ padding: 8 }}>
+                        {isActive ? (
+                          <span style={{ color: '#15803d', fontWeight: 600 }}>● ใช้งาน</span>
+                        ) : (
+                          <span style={{ color: '#64748b', fontWeight: 600 }}>○ ยกเลิกใช้</span>
+                        )}
+                      </td>
+                      <td style={{ padding: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button style={btnStyle('#0284c7')} onClick={() => setEditingSchedule(s)}>
+                          แก้ไข
+                        </button>
+                        <button
+                          style={btnStyle(isActive ? '#dc2626' : '#059669')}
+                          onClick={() => handleToggleScheduleActive(s)}
+                          disabled={loading}
+                        >
+                          {isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
 
@@ -722,6 +936,153 @@ export function VaccineAppointmentPage() {
             )}
           </div>
         </>
+      )}
+
+      {/* ================== แท็บ 4: สรุปความครอบคลุม (Excel) ================== */}
+      {activeTab === 'coverage' && (
+        <div style={cardStyle}>
+          <h3 style={{ margin: '0 0 6px' }}>สรุปความครอบคลุมวัคซีน (คำนวณเฉพาะวัคซีนที่เปิดใช้งาน {activeSchedules.length} รายการ)</h3>
+          <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 14px' }}>
+            1 แถว = ข้อมูลเด็ก 1 คน (มีวันที่ = ฉีดแล้ว, ช่องว่าง = ยังไม่ฉีด/ไม่มีข้อมูล) พร้อมคำนวณความครอบคลุมรายบุคคลคอลัมน์สุดท้าย
+          </p>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 14 }}>
+            <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+              <span>อายุต่ำสุด (เดือน)</span>
+              <input
+                type="number"
+                min={0}
+                value={covMinMonths}
+                onChange={(e) => setCovMinMonths(Number(e.target.value))}
+                style={{ width: 110, padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1' }}
+              />
+            </label>
+            <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+              <span>อายุสูงสุด (เดือน)</span>
+              <input
+                type="number"
+                min={0}
+                value={covMaxMonths}
+                onChange={(e) => setCovMaxMonths(Number(e.target.value))}
+                style={{ width: 110, padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1' }}
+              />
+            </label>
+            <button style={btnStyle('#0284c7')} onClick={handleLoadCoverage} disabled={loading}>
+              🔍 ดึงข้อมูลสรุป
+            </button>
+            {coverageRows.length > 0 && (
+              <button
+                style={btnStyle('#059669')}
+                onClick={() => exportCoverageToCSV(coverageRows, activeSchedules, covMinMonths, covMaxMonths)}
+              >
+                📥 ส่งออก Excel (.csv)
+              </button>
+            )}
+          </div>
+
+          {hasLoadedCoverage && coverageRows.length === 0 && (
+            <div style={{ padding: 24, textAlign: 'center', color: '#64748b', backgroundColor: '#f8fafc', borderRadius: 8 }}>
+              ไม่พบข้อมูลเด็กในช่วงอายุ {covMinMonths}–{covMaxMonths} เดือน
+            </div>
+          )}
+
+          {coverageRows.length > 0 && (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 900 }}>
+                <thead>
+                  <tr style={{ backgroundColor: '#f1f5f9', textAlign: 'left' }}>
+                    <th style={{ padding: 8, whiteSpace: 'nowrap' }}>ชื่อ-สกุล</th>
+                    <th style={{ padding: 8, whiteSpace: 'nowrap' }}>อายุ</th>
+                    <th style={{ padding: 8, whiteSpace: 'nowrap' }}>ที่อยู่ / หมู่บ้าน</th>
+                    {activeSchedules.map((v) => (
+                      <th key={v.id} style={{ padding: 8, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        {v.short_name || v.name}
+                      </th>
+                    ))}
+                    <th style={{ padding: 8, textAlign: 'center', whiteSpace: 'nowrap' }}>ฉีดแล้ว/ทั้งหมด</th>
+                    <th style={{ padding: 8, textAlign: 'center', whiteSpace: 'nowrap', backgroundColor: '#e0f2fe' }}>
+                      ความครอบคลุมรายคน
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {coverageRows.map((row) => (
+                    <tr key={row.child.cid} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      <td style={{ padding: 8, whiteSpace: 'nowrap' }}>
+                        <strong>{row.child.pname}{row.child.fname} {row.child.lname}</strong>
+                      </td>
+                      <td style={{ padding: 8, whiteSpace: 'nowrap' }}>{row.ageText}</td>
+                      <td style={{ padding: 8, whiteSpace: 'nowrap' }}>
+                        {row.child.address || (row.child.moo ? `หมู่ ${row.child.moo}` : '-')}
+                      </td>
+                      {activeSchedules.map((v) => {
+                        const d = row.vaccines[v.code];
+                        return (
+                          <td
+                            key={v.id}
+                            style={{
+                              padding: 8,
+                              textAlign: 'center',
+                              whiteSpace: 'nowrap',
+                              color: d ? '#15803d' : '#94a3b8',
+                              backgroundColor: d ? '#f0fdf4' : 'transparent',
+                            }}
+                          >
+                            {d ? formatThaiDate(d) : '-'}
+                          </td>
+                        );
+                      })}
+                      <td style={{ padding: 8, textAlign: 'center', whiteSpace: 'nowrap', fontWeight: 600 }}>
+                        {row.completedCount} / {row.requiredCount}
+                      </td>
+                      <td
+                        style={{
+                          padding: 8,
+                          textAlign: 'center',
+                          whiteSpace: 'nowrap',
+                          fontWeight: 700,
+                          color: row.coveragePercent >= 90 ? '#15803d' : row.coveragePercent >= 60 ? '#b45309' : '#b91c1c',
+                          backgroundColor: '#f0f9ff',
+                        }}
+                      >
+                        {row.coveragePercent.toFixed(1)}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={{ backgroundColor: '#f8fafc', fontWeight: 700, borderTop: '2px solid #cbd5e1' }}>
+                    <td colSpan={3} style={{ padding: 8 }}>สรุปจำนวนที่ฉีด (คน)</td>
+                    {activeSchedules.map((v) => {
+                      const count = coverageRows.filter((r) => Boolean(r.vaccines[v.code])).length;
+                      return (
+                        <td key={v.id} style={{ padding: 8, textAlign: 'center' }}>{count}</td>
+                      );
+                    })}
+                    <td colSpan={2} />
+                  </tr>
+                  <tr style={{ backgroundColor: '#e0f2fe', fontWeight: 700 }}>
+                    <td colSpan={3} style={{ padding: 8 }}>ความครอบคลุมรวม (%)</td>
+                    {activeSchedules.map((v) => {
+                      const count = coverageRows.filter((r) => Boolean(r.vaccines[v.code])).length;
+                      const pct = (count / coverageRows.length) * 100;
+                      return (
+                        <td key={v.id} style={{ padding: 8, textAlign: 'center' }}>{pct.toFixed(1)}%</td>
+                      );
+                    })}
+                    <td style={{ padding: 8, textAlign: 'center' }}>เฉลี่ย</td>
+                    <td style={{ padding: 8, textAlign: 'center', color: '#0369a1' }}>
+                      {(
+                        coverageRows.reduce((sum, r) => sum + r.coveragePercent, 0) /
+                        coverageRows.length
+                      ).toFixed(1)}%
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

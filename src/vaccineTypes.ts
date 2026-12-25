@@ -64,6 +64,7 @@ export interface HosxpChildProfile {
   birthdate: string; // YYYY-MM-DD
   hometel?: string | null;
   moo?: string | null;
+  address?: string | null; // สำหรับแสดงที่อยู่เต็มในรายงานสรุปความครอบคลุม
 }
 
 export interface HosxpVaccineRecord {
@@ -81,4 +82,15 @@ export interface EvaluatedVaccine {
   administeredDate?: string;
   normalDueDate: string;
   catchupDueDate: string;
+}
+
+export interface CoverageChildRow {
+  child: HosxpChildProfile;
+  history: HosxpVaccineRecord[];
+  ageMonths: number;
+  ageText: string;
+  vaccines: Record<string, string>; // key = schedule.code, value = YYYY-MM-DD (ว่างถ้ายังไม่ฉีด)
+  completedCount: number;
+  requiredCount: number;
+  coveragePercent: number;
 }
